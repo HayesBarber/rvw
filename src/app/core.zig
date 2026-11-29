@@ -119,8 +119,10 @@ pub const Core = struct {
                     comments,
                     configuredCommentText(self.configuration, "intro"),
                     configuredCommentText(self.configuration, "outro"),
-                    if (overview) |value| value.repository.name else "",
-                    if (overview) |value| value.compactSourceLabel else "",
+                    if (overview) |value| .{
+                        .repository_name = value.repository.name,
+                        .source_label = value.compactSourceLabel,
+                    } else null,
                     details.file_order,
                 );
                 defer self.allocator.free(markdown);
@@ -1060,7 +1062,7 @@ test "core copies comments with an abbreviated commit range and configured text"
     defer std.testing.allocator.free(dependencies.copied.?);
     try std.testing.expectEqual(@as(usize, 2), result.commentCount);
     try std.testing.expectEqualStrings(
-        "Review first\nThen fix\n\nrvw: aaaaaaa..bbbbbbb\n\nReview comments:\n\n- [CUSTOM] Summary\n\nFile and line comments:\n\n- src/auth.zig:42 - [ISSUE] Handle expiry\n\nSummarize\n",
+        "# Reviewing rvw: aaaaaaa..bbbbbbb\n\nReview first\nThen fix\n\n## Review comments\n\n- [CUSTOM] Summary\n\n## File and line comments\n\n- src/auth.zig:42 - [ISSUE] Handle expiry\n\nSummarize\n",
         dependencies.copied.?,
     );
 
@@ -1071,7 +1073,7 @@ test "core copies comments with an abbreviated commit range and configured text"
     std.testing.allocator.free(dependencies.copied.?);
     dependencies.copied = null;
     _ = try core.dispatch(.{ .copy_comments_as_markdown = .{ .file_order = &.{"src/auth.zig"} } });
-    try std.testing.expectEqualStrings("Review comments:\n\n- [CUSTOM] Summary\n\nFile and line comments:\n\n- src/auth.zig:42 - [ISSUE] Handle expiry\n", dependencies.copied.?);
+    try std.testing.expectEqualStrings("## Review comments\n\n- [CUSTOM] Summary\n\n## File and line comments\n\n- src/auth.zig:42 - [ISSUE] Handle expiry\n", dependencies.copied.?);
 }
 
 test "relay acknowledges filtered events and writes once without recursive instrumentation" {
