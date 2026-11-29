@@ -111,18 +111,17 @@ pub const Core = struct {
             .copy_comments_as_markdown => |details| blk: {
                 const comments = try self.comment_provider.getComments(self.io);
                 if (comments.len == 0) return error.NoComments;
-                const show_source = configuredShowReviewSource(self.configuration);
-                const overview = if (show_source) try self.review_provider.getDiffOverview(self.io) else null;
+                const overview = try self.review_provider.getDiffOverview(self.io);
 
                 const markdown = try output.markdown.serialize(
                     self.allocator,
                     comments,
                     configuredCommentText(self.configuration, "intro"),
                     configuredCommentText(self.configuration, "outro"),
-                    if (overview) |value| .{
-                        .repository_name = value.repository.name,
-                        .source_label = value.compactSourceLabel,
-                    } else null,
+                    .{
+                        .repository_name = overview.repository.name,
+                        .source_label = overview.compactSourceLabel,
+                    },
                     details.file_order,
                 );
                 defer self.allocator.free(markdown);
@@ -190,21 +189,6 @@ fn configuredCommentText(snapshot: config.Snapshot, field: []const u8) []const u
     return switch (comments.get(field) orelse return "") {
         .string => |value| value,
         else => "",
-    };
-}
-
-fn configuredShowReviewSource(snapshot: config.Snapshot) bool {
-    const root = switch (snapshot.configuration) {
-        .object => |object| object,
-        else => return true,
-    };
-    const comments = switch (root.get("comments") orelse return true) {
-        .object => |object| object,
-        else => return true,
-    };
-    return switch (comments.get("showReviewSource") orelse return true) {
-        .bool => |value| value,
-        else => true,
     };
 }
 
@@ -1065,15 +1049,6 @@ test "core copies comments with an abbreviated commit range and configured text"
         "# Reviewing rvw: aaaaaaa..bbbbbbb\n\nReview first\nThen fix\n\n## Review comments\n\n- [CUSTOM] Summary\n\n## File and line comments\n\n- src/auth.zig:42 - [ISSUE] Handle expiry\n\nSummarize\n",
         dependencies.copied.?,
     );
-
-    const disabled = try std.json.parseFromSliceLeaky(std.json.Value, arena.allocator(),
-        \\{"comments":{"showReviewSource":false}}
-    , .{});
-    core.configuration = .{ .configuration = disabled, .diagnostic = null };
-    std.testing.allocator.free(dependencies.copied.?);
-    dependencies.copied = null;
-    _ = try core.dispatch(.{ .copy_comments_as_markdown = .{ .file_order = &.{"src/auth.zig"} } });
-    try std.testing.expectEqualStrings("## Review comments\n\n- [CUSTOM] Summary\n\n## File and line comments\n\n- src/auth.zig:42 - [ISSUE] Handle expiry\n", dependencies.copied.?);
 }
 
 test "relay acknowledges filtered events and writes once without recursive instrumentation" {
