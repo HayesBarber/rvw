@@ -87,8 +87,7 @@ In the comment editor, use `Tab`, `Shift+Tab`, or the dropdown to change the typ
 Set `comments.intro` and `comments.outro` to strings that appear before and after
 the copied Markdown comment list. Both default to empty strings.
 Copied Markdown starts with `# Reviewing <repository>: <source>`, followed by the
-intro and then the `Review comments` and `File and line comments` sections. Both
-section headings use H2.
+intro and then the `Review comments` and `File and line comments` sections.
 
 Press `:` in Normal mode to enter an action name or alias, then press `<Enter>` to run it.
 Names are case-sensitive. Press `<Esc>` to cancel.
