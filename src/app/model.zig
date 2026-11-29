@@ -490,7 +490,9 @@ pub const Request = union(enum) {
         path: []const u8,
     },
     get_comments,
-    copy_comments_as_markdown,
+    copy_comments_as_markdown: struct {
+        file_order: []const []const u8 = &.{},
+    },
     copy_file_path: struct {
         path: []const u8,
         format: FilePathFormat,

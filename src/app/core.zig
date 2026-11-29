@@ -108,7 +108,7 @@ pub const Core = struct {
                 .file_diff = try self.review_provider.getFileDiff(self.io, details.diff_id, details.path),
             },
             .get_comments => .{ .comments = try self.comment_provider.getComments(self.io) },
-            .copy_comments_as_markdown => blk: {
+            .copy_comments_as_markdown => |details| blk: {
                 const comments = try self.comment_provider.getComments(self.io);
                 if (comments.len == 0) return error.NoComments;
                 const show_source = configuredShowReviewSource(self.configuration);
@@ -121,6 +121,7 @@ pub const Core = struct {
                     configuredCommentText(self.configuration, "outro"),
                     if (overview) |value| value.repository.name else "",
                     if (overview) |value| value.compactSourceLabel else "",
+                    details.file_order,
                 );
                 defer self.allocator.free(markdown);
                 try self.clipboard.copy(self.io, markdown);
@@ -1047,7 +1048,7 @@ test "core copies comments with an abbreviated commit range and configured text"
         .{ .configuration = configuration, .diagnostic = null },
     );
 
-    try std.testing.expectError(error.NoComments, core.dispatch(.copy_comments_as_markdown));
+    try std.testing.expectError(error.NoComments, core.dispatch(.{ .copy_comments_as_markdown = .{ .file_order = &.{"src/auth.zig"} } }));
     try std.testing.expect(dependencies.copied == null);
     _ = try core.dispatch(.{ .create_comment = .{
         .body = "Handle expiry",
@@ -1055,7 +1056,7 @@ test "core copies comments with an abbreviated commit range and configured text"
         .target = .{ .line = .{ .path = "src/auth.zig", .side = .new, .startLine = 42, .endLine = 42 } },
     } });
     _ = try core.dispatch(.{ .create_comment = .{ .body = "Summary", .comment_type = "CUSTOM", .target = .review } });
-    const result = (try core.dispatch(.copy_comments_as_markdown)).copy_comments_result;
+    const result = (try core.dispatch(.{ .copy_comments_as_markdown = .{ .file_order = &.{"src/auth.zig"} } })).copy_comments_result;
     defer std.testing.allocator.free(dependencies.copied.?);
     try std.testing.expectEqual(@as(usize, 2), result.commentCount);
     try std.testing.expectEqualStrings(
@@ -1069,7 +1070,7 @@ test "core copies comments with an abbreviated commit range and configured text"
     core.configuration = .{ .configuration = disabled, .diagnostic = null };
     std.testing.allocator.free(dependencies.copied.?);
     dependencies.copied = null;
-    _ = try core.dispatch(.copy_comments_as_markdown);
+    _ = try core.dispatch(.{ .copy_comments_as_markdown = .{ .file_order = &.{"src/auth.zig"} } });
     try std.testing.expectEqualStrings("Review comments:\n\n- [CUSTOM] Summary\n\nFile and line comments:\n\n- src/auth.zig:42 - [ISSUE] Handle expiry\n", dependencies.copied.?);
 }
 

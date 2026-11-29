@@ -262,10 +262,11 @@ export async function clearComments() {
 
 /**
  * Copies every current review comment as structured Markdown.
+ * @param {string[]} [fileOrder]
  * @returns {Promise<{ commentCount: number }>}
  */
-export async function copyCommentsAsMarkdown() {
-  const request = { type: 'copy_comments_as_markdown' }
+export async function copyCommentsAsMarkdown(fileOrder = []) {
+  const request = { type: 'copy_comments_as_markdown', fileOrder }
   return requestJson('/api/comments/copy-markdown', request, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

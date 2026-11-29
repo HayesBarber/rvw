@@ -314,11 +314,18 @@ export function useReviewSession({ workspace, dispatchWorkspace }) {
       return false
     }
 
-    commentOperation.run(copyRequest.copy).catch(() => {
+    const fileOrder = orderedFilePaths(
+      [...new Set(
+        commentsRequest.data
+          .filter((comment) => comment.target.kind !== 'review')
+          .map((comment) => comment.target.path),
+      )].map((path) => ({ path })),
+    )
+    commentOperation.run(() => copyRequest.copy(fileOrder)).catch(() => {
       // The request exposes its error for the existing status message.
     })
     return true
-  }, [commentOperation, commentsRequest.data.length, copyRequest])
+  }, [commentOperation, commentsRequest.data, copyRequest])
 
   const clearComments = useCallback((beforeCommit) => {
     if (

@@ -378,7 +378,7 @@ test('default and custom copy bindings use the session copy operation from works
         assert.equal(requests.length, before + 1)
         assert.deepEqual(requests.at(-1), {
           url: '/api/comments/copy-markdown', method: 'POST',
-          body: { type: 'copy_comments_as_markdown' },
+          body: { type: 'copy_comments_as_markdown', fileOrder: [] },
         })
         if (keys[0] !== 'y') {
           controller.dispatch({ type: 'key', key: 'y' })

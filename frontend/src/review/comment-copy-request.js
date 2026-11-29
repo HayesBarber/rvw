@@ -17,10 +17,10 @@ export function copyRequestButtonLabel(request) {
 export function useCopyComments() {
   const transient = useTransientRequest()
 
-  const copy = useCallback(async () => {
+  const copy = useCallback(async (fileOrder = []) => {
     transient.start()
     try {
-      const result = await copyCommentsAsMarkdown()
+      const result = await copyCommentsAsMarkdown(fileOrder)
       transient.succeed(result)
       return result
     } catch (error) {

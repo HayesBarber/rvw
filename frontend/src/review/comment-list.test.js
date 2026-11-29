@@ -18,7 +18,7 @@ test('review comments precede file groups and retain saved order', () => {
   ])
 })
 
-test('file and line comments share path groups across the full session', () => {
+test('file and line comments follow tree order, file-before-line, and line order', () => {
   const line = comment('line', {
     kind: 'line', path: 'src/main.zig', side: 'old', startLine: 7, endLine: 9,
   })
@@ -29,8 +29,8 @@ test('file and line comments share path groups across the full session', () => {
   })
 
   assert.deepEqual(createCommentGroups([line, readme, file, newLine]), [
+    { kind: 'file', path: 'src/main.zig', comments: [file, newLine, line] },
     { kind: 'file', path: 'README.md', comments: [readme] },
-    { kind: 'file', path: 'src/main.zig', comments: [line, file, newLine] },
   ])
 })
 
@@ -39,7 +39,7 @@ test('file group order is independent of input order and locale', () => {
   const comments = paths.map((path) => comment(path, { kind: 'file', path }))
   const groupPaths = (input) => createCommentGroups(input).map((group) => group.path)
 
-  assert.deepEqual(groupPaths(comments), ['A.txt', 'Z.txt', 'a.txt', 'z.txt'])
+  assert.deepEqual(groupPaths(comments), ['A.txt', 'a.txt', 'Z.txt', 'z.txt'])
   assert.deepEqual(groupPaths(comments.toReversed()), groupPaths(comments))
 })
 
@@ -65,4 +65,19 @@ test('grouping preserves saved data and does not change the source array', () =>
   groups[1].comments.pop()
   assert.deepEqual(comments, [saved, review])
   assert.equal(createCommentGroups(comments)[1].comments[0], saved)
+})
+
+test('comments overlay uses tree order and keeps review creation order', () => {
+  const comments = [
+    { id: 'line', body: 'Line', commentType: null, target: { kind: 'line', path: 'src/a-first.js', side: 'new', startLine: 3, endLine: 3 } },
+    { id: 'root', body: 'Root', commentType: null, target: { kind: 'file', path: 'README.md' } },
+    { id: 'review-z', body: 'Z review', commentType: null, target: { kind: 'review' } },
+    { id: 'review-a', body: 'A review', commentType: null, target: { kind: 'review' } },
+  ]
+
+  assert.deepEqual(createCommentGroups(comments), [
+    { kind: 'review', comments: [comments[2], comments[3]] },
+    { kind: 'file', path: 'src/a-first.js', comments: [comments[0]] },
+    { kind: 'file', path: 'README.md', comments: [comments[1]] },
+  ])
 })
