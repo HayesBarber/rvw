@@ -27,12 +27,6 @@ pub fn serialize(
     source: ?ReviewSource,
     file_order: []const []const u8,
 ) ![]u8 {
-    if (source) |review_source| {
-        if (review_source.repository_name.len == 0 or review_source.source_label.len == 0) {
-            return error.MissingReviewSource;
-        }
-    }
-
     var review_comments: std.ArrayList(model.Comment) = .empty;
     defer review_comments.deinit(allocator);
     var location_comments: std.ArrayList(LocationComment) = .empty;
@@ -53,6 +47,9 @@ pub fn serialize(
     const outro_text = std.mem.trim(u8, outro, "\r\n");
 
     if (source) |review_source| {
+        if (review_source.repository_name.len == 0 or review_source.source_label.len == 0) {
+            return error.MissingReviewSource;
+        }
         try writeHeading(writer, 1, "Reviewing {s}: {s}", .{ review_source.repository_name, review_source.source_label });
     }
 
