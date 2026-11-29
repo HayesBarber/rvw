@@ -86,10 +86,8 @@ Set `comments.defaultType` to `null` (the default) or a name from the list.
 In the comment editor, use `Tab`, `Shift+Tab`, or the dropdown to change the type.
 Set `comments.intro` and `comments.outro` to strings that appear before and after
 the copied Markdown comment list. Both default to empty strings.
-Copied Markdown starts with `# Reviewing <repository>: <source>` when the review
-source is shown, followed by the intro and then the `Review comments` and
-`File and line comments` sections. Both section headings use H2.
-Set `comments.showReviewSource` to `false` to omit the source H1. It defaults to `true`.
+Copied Markdown starts with `# Reviewing <repository>: <source>`, followed by the
+intro, the `Review comments` and `File and line comments` sections, and then finally the outro.
 
 Press `:` in Normal mode to enter an action name or alias, then press `<Enter>` to run it.
 Names are case-sensitive. Press `<Esc>` to cancel.
@@ -120,7 +118,6 @@ It also sets the leader key, display options, comment types, and command aliases
   "comments": {
     "types": ["ISSUE", "QUESTION", "NITPICK"],
     "defaultType": null,
-    "showReviewSource": true,
     "intro": "Review this code.",
     "outro": "Summarize your changes."
   },
