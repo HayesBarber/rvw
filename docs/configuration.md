@@ -82,8 +82,6 @@ The `diff.expand.toggle` action changes only the open diff. Each new file starts
 Use `comments.types` to set an ordered list of comment type objects. Each object
 supports only a required `name` and an optional `description`; names must be
 unique, non-blank strings with no line breaks.
-Untyped comments, unused types, and types without descriptions are skipped, and
-the section is omitted when no entries remain.
 
 | Type | Built-in description |
 | --- | --- |
