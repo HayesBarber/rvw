@@ -5,6 +5,7 @@ import {
   DEFAULT_COMMENT_TYPES,
   DEFAULT_RELATIVE_LINE_NUMBERS,
   DEFAULT_WRAP_LINES,
+  defaultCommentTypeEntries,
   loadConfiguration,
 } from './configuration.js'
 import {
@@ -16,6 +17,7 @@ export function useConfiguration(vimController) {
   const [state, setState] = useState({
     commandAliases: Object.freeze({}),
     commentTypes: DEFAULT_COMMENT_TYPES,
+    commentTypeEntries: defaultCommentTypeEntries(),
     defaultCommentType: DEFAULT_COMMENT_TYPE,
     diagnostic: null,
     keymap: defaultNormalKeymap,
@@ -35,6 +37,7 @@ export function useConfiguration(vimController) {
       setState((current) => ({
         commandAliases: configuration.commandAliases ?? current.commandAliases,
         commentTypes: configuration.commentTypes ?? current.commentTypes,
+        commentTypeEntries: configuration.commentTypeEntries ?? current.commentTypeEntries,
         defaultCommentType: configuration.defaultCommentType ?? null,
         diagnostic: configuration.diagnostic,
         keymap: configuration.keymap ?? current.keymap,

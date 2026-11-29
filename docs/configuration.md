@@ -79,15 +79,30 @@ The cursor row shows its source line number.
 The toggle actions change these settings for the current session, including files opened later.
 The `diff.expand.toggle` action changes only the open diff. Each new file starts with collapsed context.
 
-Use `comments.types` to set an ordered list of comment types.
-The default types are `ISSUE`, `QUESTION`, and `NITPICK`. An empty list disables comment types.
-Names must be unique, non-blank strings with no line breaks.
-Set `comments.defaultType` to `null` (the default) or a name from the list.
-In the comment editor, use `Tab`, `Shift+Tab`, or the dropdown to change the type.
-Set `comments.intro` and `comments.outro` to strings that appear before and after
-the copied Markdown comment list. Both default to empty strings.
-Copied Markdown starts with `# Reviewing <repository>: <source>`, followed by the
-intro, the `Review comments` and `File and line comments` sections, and then finally the outro.
+Use `comments.types` to set an ordered list of comment type objects. Each object
+supports only a required `name` and an optional `description`; names must be
+unique, non-blank strings with no line breaks.
+
+| Type | Built-in description |
+| --- | --- |
+| `ISSUE` | Must fix |
+| `QUESTION` | Needs clarification |
+| `NITPICK` | Optional improvement |
+
+Omitted descriptions use the built-in description when one exists. Custom types
+have no built-in description. A blank or whitespace-only description suppresses
+the type in copied Markdown. An empty `types` array disables comment types.
+
+Set `comments.defaultType` to `null` (the default) or a name from the list, and
+use `Tab`, `Shift+Tab`, or the dropdown to change the type in the editor. Set
+`comments.intro` and `comments.outro` to strings copied before and after the
+comment list; both default to empty strings.
+
+`comments.showTypeDescriptions` is a boolean that defaults to `true`. Set it to
+`false` to omit the `Comment Types` section. Copied Markdown starts with
+`# Reviewing <repository>: <source>`, the intro, the optional `Comment Types`
+section, the `Review comments` and `File and line comments` sections, and the
+outro.
 
 Press `:` in Normal mode to enter an action name or alias, then press `<Enter>` to run it.
 Names are case-sensitive. Press `<Esc>` to cancel.
@@ -97,7 +112,7 @@ Alias names must be non-empty, contain no whitespace, and differ from all action
 Configure the opening key with `command_line.open`.
 
 This example changes bindings for four actions and disables the `comments.copy` binding.
-It also sets the leader key, display options, comment types, and command aliases:
+It also sets the leader key, display options, comment type descriptions, and command aliases:
 
 ```json
 {
@@ -116,8 +131,13 @@ It also sets the leader key, display options, comment types, and command aliases
     "wrapLines": false
   },
   "comments": {
-    "types": ["ISSUE", "QUESTION", "NITPICK"],
+    "types": [
+      { "name": "ISSUE", "description": "Must fix" },
+      { "name": "QUESTION", "description": "Needs clarification" },
+      { "name": "NITPICK", "description": "Optional improvement" }
+    ],
     "defaultType": null,
+    "showTypeDescriptions": true,
     "intro": "Review this code.",
     "outro": "Summarize your changes."
   },

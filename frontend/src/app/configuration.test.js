@@ -175,18 +175,31 @@ test('wrapLines defaults to wrapping when the diff section is omitted', () => {
   assert.equal(result.relativeLineNumbers, DEFAULT_RELATIVE_LINE_NUMBERS)
   assert.equal(result.relativeLineNumbers, false)
   assert.deepEqual(result.commentTypes, DEFAULT_COMMENT_TYPES)
+  assert.deepEqual(result.commentTypeEntries, [
+    { name: 'ISSUE', description: 'Must fix' },
+    { name: 'QUESTION', description: 'Needs clarification' },
+    { name: 'NITPICK', description: 'Optional improvement' },
+  ])
   assert.equal(result.defaultCommentType, DEFAULT_COMMENT_TYPE)
 })
 
 test('configured comment types replace built-ins and preserve order and default', () => {
   const result = resolveConfiguration({
     configuration: {
-      comments: { types: ['BUG', 'IDEA'], defaultType: 'IDEA' },
+      comments: {
+        types: [{ name: 'BUG', description: 'Must fix' }, { name: 'IDEA' }],
+        defaultType: 'IDEA',
+        showTypeDescriptions: false,
+      },
     },
     diagnostic: null,
   })
   assert.equal(result.diagnostic, null)
   assert.deepEqual(result.commentTypes, ['BUG', 'IDEA'])
+  assert.deepEqual(result.commentTypeEntries, [
+    { name: 'BUG', description: 'Must fix' },
+    { name: 'IDEA', description: '' },
+  ])
   assert.equal(result.defaultCommentType, 'IDEA')
 
   const disabled = resolveConfiguration({
@@ -194,6 +207,7 @@ test('configured comment types replace built-ins and preserve order and default'
     diagnostic: null,
   })
   assert.deepEqual(disabled.commentTypes, [])
+  assert.deepEqual(disabled.commentTypeEntries, [])
   assert.equal(disabled.defaultCommentType, null)
 })
 
@@ -216,22 +230,60 @@ test('removed review source config field is unsupported', () => {
   assert.equal(result.diagnostic.message, 'User configuration comments contains an unsupported field')
 })
 
+test('built-in descriptions apply to configured built-ins and blank descriptions suppress', () => {
+  const result = resolveConfiguration({
+    configuration: {
+      comments: {
+        types: [
+          { name: 'ISSUE' },
+          { name: 'QUESTION', description: '' },
+          { name: 'NITPICK', description: 'Custom guidance' },
+        ],
+      },
+    },
+    diagnostic: null,
+  })
+  assert.equal(result.diagnostic, null)
+  assert.deepEqual(result.commentTypeEntries, [
+    { name: 'ISSUE', description: 'Must fix' },
+    { name: 'QUESTION', description: '' },
+    { name: 'NITPICK', description: 'Custom guidance' },
+  ])
+})
+
 test('invalid comment type settings produce configuration diagnostics', () => {
   for (const configuration of [
     { comments: [] },
     { comments: { types: 'ISSUE' } },
-    { comments: { types: [''] } },
-    { comments: { types: ['BUG', 'BUG'] } },
-    { comments: { types: ['BUG'], defaultType: 'IDEA' } },
+    { comments: { types: ['ISSUE'] } },
+    { comments: { types: [{ description: 'Must fix' }] } },
+    { comments: { types: [{ name: '' }] } },
+    { comments: { types: [{ name: 'BUG' }, { name: 'BUG' }] } },
+    { comments: { types: [{ name: 'BUG', description: 42 }] } },
+    { comments: { types: [{ name: 'BUG', color: 'red' }] } },
+    { comments: { types: [{ name: 'BUG' }], defaultType: 'IDEA' } },
     { comments: { intro: null } },
     { comments: { intro: [] } },
     { comments: { outro: 42 } },
     { comments: { outro: false } },
+    { comments: { showTypeDescriptions: 'yes' } },
   ]) {
     const result = resolveConfiguration({ configuration, diagnostic: null })
     assert.equal(result.bindings, null)
     assert.equal(result.diagnostic.code, 'invalid_configuration')
   }
+})
+
+test('legacy string comment types explain the object format', () => {
+  const result = resolveConfiguration({
+    configuration: { comments: { types: ['ISSUE'] } },
+    diagnostic: null,
+  })
+  assert.equal(result.diagnostic.code, 'invalid_configuration')
+  assert.equal(
+    result.diagnostic.message,
+    'Each comments.types entry must be an object such as {"name":"ISSUE"}',
+  )
 })
 
 test('configured diff.wrapLines controls the startup default', () => {

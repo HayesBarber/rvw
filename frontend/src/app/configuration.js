@@ -12,6 +12,27 @@ export const DEFAULT_WRAP_LINES = true
 export const DEFAULT_RELATIVE_LINE_NUMBERS = false
 export const DEFAULT_COMMENT_TYPES = Object.freeze(['ISSUE', 'QUESTION', 'NITPICK'])
 export const DEFAULT_COMMENT_TYPE = null
+export const DEFAULT_COMMENT_TYPE_DESCRIPTIONS = Object.freeze({
+  ISSUE: 'Must fix',
+  QUESTION: 'Needs clarification',
+  NITPICK: 'Optional improvement',
+})
+
+const COMMENT_FIELDS = Object.freeze(['types', 'defaultType', 'intro', 'outro', 'showTypeDescriptions'])
+const COMMENT_TYPE_FIELDS = Object.freeze(['name', 'description'])
+
+function defaultCommentTypeDescription(name) {
+  return Object.hasOwn(DEFAULT_COMMENT_TYPE_DESCRIPTIONS, name)
+    ? DEFAULT_COMMENT_TYPE_DESCRIPTIONS[name]
+    : ''
+}
+
+export function defaultCommentTypeEntries() {
+  return DEFAULT_COMMENT_TYPES.map((name) => Object.freeze({
+    name,
+    description: defaultCommentTypeDescription(name),
+  }))
+}
 
 function isObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -56,15 +77,17 @@ function configuredDiffSettings(diff) {
 
 function configuredCommentSettings(comments) {
   if (comments === undefined) {
+    const entries = defaultCommentTypeEntries()
     return {
       commentTypes: DEFAULT_COMMENT_TYPES,
+      commentTypeEntries: Object.freeze(entries),
       defaultCommentType: DEFAULT_COMMENT_TYPE,
     }
   }
   if (!isObject(comments)) {
     throw new TypeError('User configuration comments must be a JSON object')
   }
-  if (!onlyFields(comments, ['types', 'defaultType', 'intro', 'outro'])) {
+  if (!onlyFields(comments, COMMENT_FIELDS)) {
     throw new TypeError('User configuration comments contains an unsupported field')
   }
   if (comments.intro !== undefined && typeof comments.intro !== 'string') {
@@ -73,26 +96,43 @@ function configuredCommentSettings(comments) {
   if (comments.outro !== undefined && typeof comments.outro !== 'string') {
     throw new TypeError('User configuration comments.outro must be a string')
   }
+  if (comments.showTypeDescriptions !== undefined && typeof comments.showTypeDescriptions !== 'boolean') {
+    throw new TypeError('User configuration comments.showTypeDescriptions must be a boolean')
+  }
 
-  const types = comments.types ?? DEFAULT_COMMENT_TYPES
+  const types = comments.types ?? defaultCommentTypeEntries()
   if (!Array.isArray(types)) {
     throw new TypeError('User configuration comments.types must be an array')
   }
   const seen = new Set()
+  const entries = []
   for (const type of types) {
-    if (typeof type !== 'string') {
-      throw new TypeError('Each comments.types entry must be a string')
+    if (!isObject(type)) {
+      throw new TypeError('Each comments.types entry must be an object such as {"name":"ISSUE"}')
     }
-    if (type.trim().length === 0) {
-      throw new TypeError('Comments.types entries cannot be blank')
+    if (!onlyFields(type, COMMENT_TYPE_FIELDS)) {
+      throw new TypeError('Each comments.types entry supports only name and description')
     }
-    if (/\r|\n/.test(type)) {
-      throw new TypeError('Comments.types entries cannot contain line breaks')
+    if (typeof type.name !== 'string') {
+      throw new TypeError('Each comments.types entry requires a string name')
     }
-    if (seen.has(type)) {
-      throw new TypeError('Comments.types entries must be unique')
+    if (type.name.trim().length === 0) {
+      throw new TypeError('Comments.types entry names cannot be blank')
     }
-    seen.add(type)
+    if (/\r|\n/.test(type.name)) {
+      throw new TypeError('Comments.types entry names cannot contain line breaks')
+    }
+    if (type.description !== undefined && typeof type.description !== 'string') {
+      throw new TypeError('Each comments.types description must be a string')
+    }
+    if (seen.has(type.name)) {
+      throw new TypeError('Comments.types entry names must be unique')
+    }
+    seen.add(type.name)
+    entries.push(Object.freeze({
+      name: type.name,
+      description: type.description ?? defaultCommentTypeDescription(type.name),
+    }))
   }
 
   const defaultType = comments.defaultType ?? null
@@ -103,7 +143,8 @@ function configuredCommentSettings(comments) {
     throw new TypeError('User configuration comments.defaultType must match a configured type')
   }
   return {
-    commentTypes: Object.freeze([...types]),
+    commentTypes: Object.freeze(entries.map((entry) => entry.name)),
+    commentTypeEntries: Object.freeze(entries),
     defaultCommentType: defaultType,
   }
 }

@@ -94,6 +94,7 @@ pub const Session = struct {
     /// Call only after all requests and response serialization have finished.
     pub fn destroy(self: *Session) void {
         const allocator = self.allocator;
+        self.core.deinit();
         self.comments.deinit();
         self.review.deinit();
         self.arena.deinit();

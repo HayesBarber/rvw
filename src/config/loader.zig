@@ -7,6 +7,8 @@ const Io = std.Io;
 const maximum_configuration_size = 1024 * 1024;
 const relative_configuration_path = ".config/rvw/config.json";
 const default_comment_types = [_][]const u8{ "ISSUE", "QUESTION", "NITPICK" };
+const comment_fields = [_][]const u8{ "types", "defaultType", "intro", "outro", "showTypeDescriptions" };
+const comment_type_fields = [_][]const u8{ "name", "description" };
 
 pub const Environment = struct {
     home: ?[]const u8 = null,
@@ -130,7 +132,10 @@ const SchemaError = error{
     comments_not_object,
     unknown_comments_field,
     comment_types_not_array,
-    comment_type_not_string,
+    comment_type_not_object,
+    comment_type_name_not_string,
+    unknown_comment_type_field,
+    comment_type_description_not_string,
     blank_comment_type,
     multiline_comment_type,
     duplicate_comment_type,
@@ -138,6 +143,7 @@ const SchemaError = error{
     default_comment_type_not_configured,
     comment_intro_not_string,
     comment_outro_not_string,
+    show_type_descriptions_not_boolean,
 };
 
 fn parseConfiguration(allocator: Allocator, input: []const u8) Allocator.Error!ParseResult {
@@ -195,12 +201,15 @@ fn validateConfiguration(value: std.json.Value, catalog: std.json.Value) SchemaE
             .object => |object| object,
             else => return error.comments_not_object,
         };
-        if (!onlyFields(comments, &.{ "types", "defaultType", "intro", "outro" })) return error.unknown_comments_field;
+        if (!onlyFields(comments, &comment_fields)) return error.unknown_comments_field;
         if (comments.get("intro")) |intro| {
             if (intro != .string) return error.comment_intro_not_string;
         }
         if (comments.get("outro")) |outro| {
             if (outro != .string) return error.comment_outro_not_string;
+        }
+        if (comments.get("showTypeDescriptions")) |show_descriptions| {
+            if (show_descriptions != .bool) return error.show_type_descriptions_not_boolean;
         }
 
         const types = if (comments.get("types")) |types_value| switch (types_value) {
@@ -209,14 +218,9 @@ fn validateConfiguration(value: std.json.Value, catalog: std.json.Value) SchemaE
         } else null;
         if (types) |configured_types| {
             for (configured_types, 0..) |type_value, index| {
-                const comment_type = switch (type_value) {
-                    .string => |string| string,
-                    else => return error.comment_type_not_string,
-                };
-                if (std.mem.trim(u8, comment_type, &std.ascii.whitespace).len == 0) return error.blank_comment_type;
-                if (std.mem.indexOfAny(u8, comment_type, "\r\n") != null) return error.multiline_comment_type;
+                const name = try configuredCommentTypeName(type_value);
                 for (configured_types[0..index]) |previous| {
-                    if (std.mem.eql(u8, previous.string, comment_type)) return error.duplicate_comment_type;
+                    if (std.mem.eql(u8, try configuredCommentTypeName(previous), name)) return error.duplicate_comment_type;
                 }
             }
         }
@@ -230,7 +234,7 @@ fn validateConfiguration(value: std.json.Value, catalog: std.json.Value) SchemaE
             if (default_type) |name| {
                 if (types) |configured_types| {
                     for (configured_types) |type_value| {
-                        if (std.mem.eql(u8, type_value.string, name)) break;
+                        if (std.mem.eql(u8, try configuredCommentTypeName(type_value), name)) break;
                     } else return error.default_comment_type_not_configured;
                 } else {
                     for (default_comment_types) |comment_type| {
@@ -281,6 +285,25 @@ fn validateConfiguration(value: std.json.Value, catalog: std.json.Value) SchemaE
         if (binding.key_ptr.len == 0) return error.empty_action;
         try validateSequences(binding.value_ptr.*);
     }
+}
+
+fn configuredCommentTypeName(value: std.json.Value) SchemaError![]const u8 {
+    const entry = switch (value) {
+        .object => |object| object,
+        else => return error.comment_type_not_object,
+    };
+    if (!onlyFields(entry, &comment_type_fields)) return error.unknown_comment_type_field;
+    const name_value = entry.get("name") orelse return error.comment_type_name_not_string;
+    const name = switch (name_value) {
+        .string => |string| string,
+        else => return error.comment_type_name_not_string,
+    };
+    if (std.mem.trim(u8, name, &std.ascii.whitespace).len == 0) return error.blank_comment_type;
+    if (std.mem.indexOfAny(u8, name, "\r\n") != null) return error.multiline_comment_type;
+    if (entry.get("description")) |description| {
+        if (description != .string) return error.comment_type_description_not_string;
+    }
+    return name;
 }
 
 fn isApplicationAction(catalog: std.json.Value, name: []const u8) bool {
@@ -377,14 +400,18 @@ fn schemaErrorMessage(schema_error: SchemaError) []const u8 {
         error.comments_not_object => "user configuration comments must be a JSON object",
         error.unknown_comments_field => "user configuration comments contains an unsupported field",
         error.comment_types_not_array => "user configuration comments.types must be an array",
-        error.comment_type_not_string => "each comments.types entry must be a string",
-        error.blank_comment_type => "comments.types entries cannot be blank",
-        error.multiline_comment_type => "comments.types entries cannot contain line breaks",
-        error.duplicate_comment_type => "comments.types entries must be unique",
+        error.comment_type_not_object => "each comments.types entry must be an object such as {\"name\":\"ISSUE\"}",
+        error.comment_type_name_not_string => "each comments.types entry requires a string name",
+        error.unknown_comment_type_field => "each comments.types entry supports only name and description",
+        error.comment_type_description_not_string => "each comments.types description must be a string",
+        error.blank_comment_type => "comments.types entry names cannot be blank",
+        error.multiline_comment_type => "comments.types entry names cannot contain line breaks",
+        error.duplicate_comment_type => "comments.types entry names must be unique",
         error.default_comment_type_not_string_or_null => "user configuration comments.defaultType must be a string or null",
         error.default_comment_type_not_configured => "user configuration comments.defaultType must match a configured type",
         error.comment_intro_not_string => "user configuration comments.intro must be a string",
         error.comment_outro_not_string => "user configuration comments.outro must be a string",
+        error.show_type_descriptions_not_boolean => "user configuration comments.showTypeDescriptions must be a boolean",
     };
 }
 
@@ -676,14 +703,19 @@ test "comment types preserve order and validate defaults" {
     defer arena.deinit();
 
     const valid = try parseConfiguration(arena.allocator(),
-        \\{"comments":{"types":["BUG","IDEA"],"defaultType":"IDEA","intro":"Review first\nThen fix","outro":"Summarize"}}
+        \\{"comments":{"types":[{"name":"BUG","description":"Must fix"},{"name":"IDEA"}],"defaultType":"IDEA","showTypeDescriptions":false,"intro":"Review first\nThen fix","outro":"Summarize"}}
     );
     const configuration = switch (valid) {
         .configuration => |value| value,
         else => return error.TestUnexpectedResult,
     };
     const comments = configuration.object.get("comments").?.object;
-    try std.testing.expectEqualStrings("BUG", comments.get("types").?.array.items[0].string);
+    const types = comments.get("types").?.array.items;
+    try std.testing.expectEqualStrings("BUG", types[0].object.get("name").?.string);
+    try std.testing.expectEqualStrings("Must fix", types[0].object.get("description").?.string);
+    try std.testing.expectEqualStrings("IDEA", types[1].object.get("name").?.string);
+    try std.testing.expect(types[1].object.get("description") == null);
+    try std.testing.expect(!comments.get("showTypeDescriptions").?.bool);
     try std.testing.expectEqualStrings("IDEA", comments.get("defaultType").?.string);
     try std.testing.expectEqualStrings("Review first\nThen fix", comments.get("intro").?.string);
     try std.testing.expectEqualStrings("Summarize", comments.get("outro").?.string);
@@ -696,20 +728,32 @@ test "comment types preserve order and validate defaults" {
     for ([_]struct { input: []const u8, expected: SchemaError }{
         .{ .input = "{\"comments\":[]}", .expected = error.comments_not_object },
         .{ .input = "{\"comments\":{\"types\":\"ISSUE\"}}", .expected = error.comment_types_not_array },
-        .{ .input = "{\"comments\":{\"types\":[\"\"]}}", .expected = error.blank_comment_type },
-        .{ .input = "{\"comments\":{\"types\":[\" \"]}}", .expected = error.blank_comment_type },
-        .{ .input = "{\"comments\":{\"types\":[\"A\\nB\"]}}", .expected = error.multiline_comment_type },
-        .{ .input = "{\"comments\":{\"types\":[\"BUG\",\"BUG\"]}}", .expected = error.duplicate_comment_type },
-        .{ .input = "{\"comments\":{\"types\":[\"BUG\"],\"defaultType\":\"IDEA\"}}", .expected = error.default_comment_type_not_configured },
+        .{ .input = "{\"comments\":{\"types\":[\"ISSUE\"]}}", .expected = error.comment_type_not_object },
+        .{ .input = "{\"comments\":{\"types\":[{\"description\":\"Must fix\"}]}}", .expected = error.comment_type_name_not_string },
+        .{ .input = "{\"comments\":{\"types\":[{\"name\":\"\"}]}}", .expected = error.blank_comment_type },
+        .{ .input = "{\"comments\":{\"types\":[{\"name\":\" \"}]}}", .expected = error.blank_comment_type },
+        .{ .input = "{\"comments\":{\"types\":[{\"name\":\"A\\nB\"}]}}", .expected = error.multiline_comment_type },
+        .{ .input = "{\"comments\":{\"types\":[{\"name\":\"BUG\"},{\"name\":\"BUG\"}]}}", .expected = error.duplicate_comment_type },
+        .{ .input = "{\"comments\":{\"types\":[{\"name\":\"BUG\",\"description\":42}]}}", .expected = error.comment_type_description_not_string },
+        .{ .input = "{\"comments\":{\"types\":[{\"name\":\"BUG\",\"color\":\"red\"}]}}", .expected = error.unknown_comment_type_field },
+        .{ .input = "{\"comments\":{\"types\":[{\"name\":\"BUG\"}],\"defaultType\":\"IDEA\"}}", .expected = error.default_comment_type_not_configured },
         .{ .input = "{\"comments\":{\"defaultType\":\"OTHER\"}}", .expected = error.default_comment_type_not_configured },
         .{ .input = "{\"comments\":{\"intro\":null}}", .expected = error.comment_intro_not_string },
         .{ .input = "{\"comments\":{\"outro\":42}}", .expected = error.comment_outro_not_string },
+        .{ .input = "{\"comments\":{\"showTypeDescriptions\":\"yes\"}}", .expected = error.show_type_descriptions_not_boolean },
         .{ .input = "{\"comments\":{\"showReviewSource\":true}}", .expected = error.unknown_comments_field },
     }) |case| {
         const parsed = try parseConfiguration(arena.allocator(), case.input);
         try std.testing.expect(parsed == .invalid_schema);
         try std.testing.expectEqual(case.expected, parsed.invalid_schema);
     }
+}
+
+test "legacy string comment types explain the object format" {
+    try std.testing.expectEqualStrings(
+        "each comments.types entry must be an object such as {\"name\":\"ISSUE\"}",
+        schemaErrorMessage(error.comment_type_not_object),
+    );
 }
 
 test "loader reads and serializes the user configuration file" {
@@ -803,6 +847,19 @@ test "loader reports malformed JSON and invalid schema without failing" {
     try std.testing.expectEqual(config.DiagnosticCode.invalid_schema, invalid_intro.snapshot.diagnostic.?.code);
     try std.testing.expectEqualStrings("user configuration comments.intro must be a string", invalid_intro.snapshot.diagnostic.?.message);
     try std.testing.expectEqual(@as(usize, 0), invalid_intro.snapshot.configuration.object.count());
+
+    try temporary.dir.writeFile(std.testing.io, .{
+        .sub_path = relative_configuration_path,
+        .data = "{\"comments\":{\"types\":[\"ISSUE\"]}}",
+    });
+    var legacy_types = try load(std.testing.allocator, std.testing.io, .{ .home = home });
+    defer legacy_types.deinit();
+    try std.testing.expectEqual(config.DiagnosticCode.invalid_schema, legacy_types.snapshot.diagnostic.?.code);
+    try std.testing.expectEqualStrings(
+        "each comments.types entry must be an object such as {\"name\":\"ISSUE\"}",
+        legacy_types.snapshot.diagnostic.?.message,
+    );
+    try std.testing.expectEqual(@as(usize, 0), legacy_types.snapshot.configuration.object.count());
 
     try temporary.dir.writeFile(std.testing.io, .{
         .sub_path = relative_configuration_path,
