@@ -112,6 +112,8 @@ pub const Core = struct {
                 const comments = try self.comment_provider.getComments(self.io);
                 if (comments.len == 0) return error.NoComments;
                 const overview = try self.review_provider.getDiffOverview(self.io);
+                const type_descriptions = try config.CommentTypes.descriptions(self.allocator, self.configuration);
+                defer self.allocator.free(type_descriptions);
 
                 const markdown = try output.markdown.serialize(
                     self.allocator,
@@ -123,7 +125,7 @@ pub const Core = struct {
                         .source_label = overview.compactSourceLabel,
                     },
                     details.file_order,
-                    &.{},
+                    type_descriptions,
                 );
                 defer self.allocator.free(markdown);
                 try self.clipboard.copy(self.io, markdown);
@@ -959,7 +961,7 @@ test "core copies validated file paths exactly without accessing the file" {
     } }));
 }
 
-test "core copies comments with an abbreviated commit range and configured text" {
+test "core copies comments with configured text and type descriptions" {
     const TestDependencies = struct {
         copied: ?[]u8 = null,
 
@@ -1044,11 +1046,37 @@ test "core copies comments with an abbreviated commit range and configured text"
     } });
     _ = try core.dispatch(.{ .create_comment = .{ .body = "Summary", .comment_type = "CUSTOM", .target = .review } });
     const result = (try core.dispatch(.{ .copy_comments_as_markdown = .{ .file_order = &.{"src/auth.zig"} } })).copy_comments_result;
-    defer std.testing.allocator.free(dependencies.copied.?);
+    const default_copy = dependencies.copied.?;
+    dependencies.copied = null;
+    defer std.testing.allocator.free(default_copy);
     try std.testing.expectEqual(@as(usize, 2), result.commentCount);
     try std.testing.expectEqualStrings(
+        "# Reviewing rvw: aaaaaaa..bbbbbbb\n\nReview first\nThen fix\n\n## Comment Types\n\n- [ISSUE] - Must fix\n\n## Review comments\n\n- [CUSTOM] Summary\n\n## File and line comments\n\n- src/auth.zig:42 - [ISSUE] Handle expiry\n\nSummarize\n",
+        default_copy,
+    );
+
+    core.configuration.configuration = try std.json.parseFromSliceLeaky(std.json.Value, arena.allocator(),
+        \\{"comments":{"intro":"Review first\nThen fix","outro":"Summarize","types":[{"name":"CUSTOM","description":"Ask nicely"},{"name":"ISSUE","description":""}]}}
+    , .{});
+    _ = try core.dispatch(.{ .copy_comments_as_markdown = .{ .file_order = &.{"src/auth.zig"} } });
+    const configured_copy = dependencies.copied.?;
+    dependencies.copied = null;
+    defer std.testing.allocator.free(configured_copy);
+    try std.testing.expectEqualStrings(
+        "# Reviewing rvw: aaaaaaa..bbbbbbb\n\nReview first\nThen fix\n\n## Comment Types\n\n- [CUSTOM] - Ask nicely\n\n## Review comments\n\n- [CUSTOM] Summary\n\n## File and line comments\n\n- src/auth.zig:42 - [ISSUE] Handle expiry\n\nSummarize\n",
+        configured_copy,
+    );
+
+    core.configuration.configuration = try std.json.parseFromSliceLeaky(std.json.Value, arena.allocator(),
+        \\{"comments":{"intro":"Review first\nThen fix","outro":"Summarize","types":[{"name":"CUSTOM","description":"Ask nicely"}],"showTypeDescriptions":false}}
+    , .{});
+    _ = try core.dispatch(.{ .copy_comments_as_markdown = .{ .file_order = &.{"src/auth.zig"} } });
+    const disabled_copy = dependencies.copied.?;
+    dependencies.copied = null;
+    defer std.testing.allocator.free(disabled_copy);
+    try std.testing.expectEqualStrings(
         "# Reviewing rvw: aaaaaaa..bbbbbbb\n\nReview first\nThen fix\n\n## Review comments\n\n- [CUSTOM] Summary\n\n## File and line comments\n\n- src/auth.zig:42 - [ISSUE] Handle expiry\n\nSummarize\n",
-        dependencies.copied.?,
+        disabled_copy,
     );
 }
 

@@ -1,4 +1,5 @@
 const std = @import("std");
+const comment_types = @import("../config/comment_types.zig");
 const model = @import("../app/model.zig");
 
 const Allocator = std.mem.Allocator;
@@ -14,10 +15,7 @@ pub const ReviewSource = struct {
 };
 
 /// A type name paired with the description shown in the exported legend.
-pub const TypeDescription = struct {
-    name: []const u8,
-    description: []const u8,
-};
+pub const TypeDescription = comment_types.Description;
 
 /// Serializes review comments as a deterministic Markdown list.
 ///
