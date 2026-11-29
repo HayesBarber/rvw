@@ -82,6 +82,8 @@ The `diff.expand.toggle` action changes only the open diff. Each new file starts
 Use `comments.types` to set an ordered list of comment type objects. Each object
 supports only a required `name` and an optional `description`; names must be
 unique, non-blank strings with no line breaks.
+Untyped comments, unused types, and types without descriptions are skipped, and
+the section is omitted when no entries remain.
 
 | Type | Built-in description |
 | --- | --- |
@@ -100,21 +102,8 @@ comment list; both default to empty strings.
 
 `comments.showTypeDescriptions` is a boolean that defaults to `true`. Set it to
 `false` to omit the `Comment Types` section. Copied Markdown starts with
-`# Reviewing <repository>: <source>`, the intro, the optional section, the
-`Review comments` and `File and line comments` sections, and the outro. The
-section lists each used type once in `comments.types` order:
-
-```markdown
-## Comment Types
-
-- [ISSUE] - Must fix
-- [QUESTION] - Needs clarification
-```
-
-Untyped comments, unused types, and types without descriptions are skipped, and
-the section is omitted when no entries remain. Replace old string entries with
-objects, such as `"ISSUE"` with `{ "name": "ISSUE" }`; string entries are
-rejected with a diagnostic showing the object format.
+`# Reviewing <repository>: <source>`, the intro, the `Comment Types` section, the
+`Review comments` and `File and line comments` sections, and the outro. 
 
 Press `:` in Normal mode to enter an action name or alias, then press `<Enter>` to run it.
 Names are case-sensitive. Press `<Esc>` to cancel.
