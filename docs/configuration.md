@@ -79,35 +79,30 @@ The cursor row shows its source line number.
 The toggle actions change these settings for the current session, including files opened later.
 The `diff.expand.toggle` action changes only the open diff. Each new file starts with collapsed context.
 
-Use `comments.types` to set an ordered list of comment type objects.
-Each object supports only a required `name` and an optional `description`.
-Names must be unique, non-blank strings with no line breaks.
+Use `comments.types` to set an ordered list of comment type objects. Each object
+supports only a required `name` and an optional `description`; names must be
+unique, non-blank strings with no line breaks.
 
-The built-in types have these descriptions:
-
-| Type | Description |
+| Type | Built-in description |
 | --- | --- |
 | `ISSUE` | Must fix |
 | `QUESTION` | Needs clarification |
 | `NITPICK` | Optional improvement |
 
-Custom types use the same object form. An omitted description uses the built-in
-description when one exists; custom types without a description have no legend
-description. A configured description replaces the built-in description. A blank
-or whitespace-only description suppresses that type in the copied Markdown
-legend. An empty `types` array disables comment types.
+Omitted descriptions use the built-in description when one exists. Custom types
+have no built-in description. A blank or whitespace-only description suppresses
+the type in copied Markdown. An empty `types` array disables comment types.
 
-Set `comments.defaultType` to `null` (the default) or a name from the list.
-In the comment editor, use `Tab`, `Shift+Tab`, or the dropdown to change the type.
-Set `comments.intro` and `comments.outro` to strings that appear before and after
-the copied Markdown comment list. Both default to empty strings.
-Set `comments.showTypeDescriptions` to a boolean. It defaults to `true`; set it
-to `false` to omit the `Comment Types` section from copied Markdown.
+Set `comments.defaultType` to `null` (the default) or a name from the list, and
+use `Tab`, `Shift+Tab`, or the dropdown to change the type in the editor. Set
+`comments.intro` and `comments.outro` to strings copied before and after the
+comment list; both default to empty strings.
 
-Copied Markdown starts with `# Reviewing <repository>: <source>`, followed by the
-intro, an optional `Comment Types` section, the `Review comments` and
-`File and line comments` sections, and then finally the outro. The section lists
-each type used in the copied review once, in `comments.types` order:
+`comments.showTypeDescriptions` is a boolean that defaults to `true`. Set it to
+`false` to omit the `Comment Types` section. Copied Markdown starts with
+`# Reviewing <repository>: <source>`, the intro, the optional section, the
+`Review comments` and `File and line comments` sections, and the outro. The
+section lists each used type once in `comments.types` order:
 
 ```markdown
 ## Comment Types
@@ -116,13 +111,10 @@ each type used in the copied review once, in `comments.types` order:
 - [QUESTION] - Needs clarification
 ```
 
-Untyped comments, unused types, and types without a description are skipped. If
-no entries remain, the section is omitted. Disabling the section does not remove
-inline tags from copied comments.
-
-This is a breaking configuration change. Replace each string entry with an
-object, such as `"ISSUE"` with `{ "name": "ISSUE" }`. String entries produce a
-configuration diagnostic that shows the object format.
+Untyped comments, unused types, and types without descriptions are skipped, and
+the section is omitted when no entries remain. Replace old string entries with
+objects, such as `"ISSUE"` with `{ "name": "ISSUE" }`; string entries are
+rejected with a diagnostic showing the object format.
 
 Press `:` in Normal mode to enter an action name or alias, then press `<Enter>` to run it.
 Names are case-sensitive. Press `<Esc>` to cancel.
