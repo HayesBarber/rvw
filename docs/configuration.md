@@ -102,8 +102,9 @@ comment list; both default to empty strings.
 
 `comments.showTypeDescriptions` is a boolean that defaults to `true`. Set it to
 `false` to omit the `Comment Types` section. Copied Markdown starts with
-`# Reviewing <repository>: <source>`, the intro, the `Comment Types` section, the
-`Review comments` and `File and line comments` sections, and the outro. 
+`# Reviewing <repository>: <source>`, the intro, the optional `Comment Types`
+section, the `Review comments` and `File and line comments` sections, and the
+outro.
 
 Press `:` in Normal mode to enter an action name or alias, then press `<Enter>` to run it.
 Names are case-sensitive. Press `<Esc>` to cancel.
