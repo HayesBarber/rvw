@@ -66,43 +66,9 @@ pub fn serialize(
         try writer.writeAll("\n\n");
     }
 
-    var legend_entries: std.ArrayList(TypeDescription) = .empty;
-    defer legend_entries.deinit(allocator);
-    for (type_descriptions) |candidate| {
-        const description = std.mem.trim(u8, candidate.description, &std.ascii.whitespace);
-        if (description.len == 0) continue;
-        var already_listed = false;
-        for (legend_entries.items) |listed| {
-            if (std.mem.eql(u8, listed.name, candidate.name)) {
-                already_listed = true;
-                break;
-            }
-        }
-        if (already_listed) continue;
-        var used = false;
-        for (comments) |comment| {
-            if (comment.commentType) |name| {
-                if (std.mem.eql(u8, name, candidate.name)) {
-                    used = true;
-                    break;
-                }
-            }
-        }
-        if (used) try legend_entries.append(allocator, .{
-            .name = candidate.name,
-            .description = description,
-        });
-    }
-    if (legend_entries.items.len > 0) {
-        try writeHeading(writer, 2, "Comment Types", .{});
-        for (legend_entries.items) |entry| {
-            try writer.writeAll("- [");
-            try writeCommentType(writer, entry.name);
-            try writer.writeAll("] - ");
-            try writer.writeAll(entry.description);
-            try writer.writeByte('\n');
-        }
-        try writer.writeByte('\n');
+    if (try visibleTypeDescriptions(allocator, comments, type_descriptions)) |legend| {
+        defer allocator.free(legend);
+        try writeTypeDescriptions(writer, legend);
     }
 
     const has_review_comments = review_comments.items.len > 0;
@@ -128,6 +94,61 @@ fn writeHeading(writer: *std.Io.Writer, level: usize, comptime fmt: []const u8, 
     try writer.writeByte(' ');
     try writer.print(fmt, args);
     try writer.writeAll("\n\n");
+}
+
+/// Returns the descriptions that should appear in the legend, in supplied
+/// order. Blank, duplicate, and unused types are omitted.
+fn visibleTypeDescriptions(
+    allocator: Allocator,
+    comments: []const model.Comment,
+    type_descriptions: []const TypeDescription,
+) !?[]TypeDescription {
+    var visible: std.ArrayList(TypeDescription) = .empty;
+    errdefer visible.deinit(allocator);
+    for (type_descriptions) |candidate| {
+        const description = std.mem.trim(u8, candidate.description, &std.ascii.whitespace);
+        if (description.len == 0) continue;
+        var already_listed = false;
+        for (visible.items) |listed| {
+            if (std.mem.eql(u8, listed.name, candidate.name)) {
+                already_listed = true;
+                break;
+            }
+        }
+        if (already_listed) continue;
+        var used = false;
+        for (comments) |comment| {
+            if (comment.commentType) |name| {
+                if (std.mem.eql(u8, name, candidate.name)) {
+                    used = true;
+                    break;
+                }
+            }
+        }
+        if (used) try visible.append(allocator, .{
+            .name = candidate.name,
+            .description = description,
+        });
+    }
+    if (visible.items.len == 0) {
+        visible.deinit(allocator);
+        return null;
+    }
+    return try visible.toOwnedSlice(allocator);
+}
+
+fn writeTypeDescriptions(writer: *std.Io.Writer, entries: []const TypeDescription) !void {
+    try writeHeading(writer, 2, "Comment Types", .{});
+    for (entries) |entry| try writeTypeDescription(writer, entry);
+    try writer.writeByte('\n');
+}
+
+fn writeTypeDescription(writer: *std.Io.Writer, entry: TypeDescription) !void {
+    try writer.writeAll("- [");
+    try writeCommentType(writer, entry.name);
+    try writer.writeAll("] - ");
+    try writer.writeAll(entry.description);
+    try writer.writeByte('\n');
 }
 
 fn writeComment(writer: *std.Io.Writer, comment: model.Comment) !void {
