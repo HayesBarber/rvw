@@ -14,9 +14,6 @@ pub const ReviewSource = struct {
     source_label: []const u8,
 };
 
-/// A type name paired with the description shown in the exported legend.
-pub const TypeDescription = comment_types.Description;
-
 /// Serializes review comments as a deterministic Markdown list.
 ///
 /// Review comments are emitted first in their original order under an H2. File
@@ -31,7 +28,7 @@ pub fn serialize(
     outro: []const u8,
     source: ?ReviewSource,
     file_order: []const []const u8,
-    type_descriptions: []const TypeDescription,
+    type_descriptions: []const comment_types.Description,
 ) ![]u8 {
     var review_comments: std.ArrayList(model.Comment) = .empty;
     defer review_comments.deinit(allocator);
@@ -99,9 +96,9 @@ fn writeHeading(writer: *std.Io.Writer, level: usize, comptime fmt: []const u8, 
 fn visibleTypeDescriptions(
     allocator: Allocator,
     comments: []const model.Comment,
-    type_descriptions: []const TypeDescription,
-) !?[]TypeDescription {
-    var visible: std.ArrayList(TypeDescription) = .empty;
+    type_descriptions: []const comment_types.Description,
+) !?[]comment_types.Description {
+    var visible: std.ArrayList(comment_types.Description) = .empty;
     errdefer visible.deinit(allocator);
     for (type_descriptions) |candidate| {
         const description = std.mem.trim(u8, candidate.description, &std.ascii.whitespace);
@@ -135,13 +132,13 @@ fn visibleTypeDescriptions(
     return try visible.toOwnedSlice(allocator);
 }
 
-fn writeTypeDescriptions(writer: *std.Io.Writer, entries: []const TypeDescription) !void {
+fn writeTypeDescriptions(writer: *std.Io.Writer, entries: []const comment_types.Description) !void {
     try writeHeading(writer, 2, "Comment Types", .{});
     for (entries) |entry| try writeTypeDescription(writer, entry);
     try writer.writeByte('\n');
 }
 
-fn writeTypeDescription(writer: *std.Io.Writer, entry: TypeDescription) !void {
+fn writeTypeDescription(writer: *std.Io.Writer, entry: comment_types.Description) !void {
     try writer.writeAll("- [");
     try writeCommentType(writer, entry.name);
     try writer.writeAll("] - ");
@@ -394,7 +391,7 @@ test "type descriptions appear once before comments in supplied order" {
         .{ .id = "issue-review", .body = "Also fix this", .commentType = "ISSUE", .target = .review },
         .{ .id = "unlisted", .body = "Unlisted type", .commentType = "UNLISTED", .target = .review },
     };
-    const descriptions = [_]TypeDescription{
+    const descriptions = [_]comment_types.Description{
         .{ .name = "UNUSED", .description = "Never shown" },
         .{ .name = "ISSUE", .description = "Must fix" },
         .{ .name = "ISSUE", .description = "Duplicate entry" },
@@ -423,7 +420,7 @@ test "blank and escaped type descriptions follow comment type formatting" {
         .{ .id = "blank", .body = "Blank", .commentType = "BLANK", .target = .review },
         .{ .id = "escaped", .body = "Escaped", .commentType = "A[B]\\C", .target = .review },
     };
-    const descriptions = [_]TypeDescription{
+    const descriptions = [_]comment_types.Description{
         .{ .name = "BLANK", .description = " \t\n " },
         .{ .name = "A[B]\\C", .description = "Safe" },
     };
