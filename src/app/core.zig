@@ -22,6 +22,10 @@ pub const Core = struct {
     clipboard: output.Clipboard,
     logger: log.Logger,
     configuration: config.Snapshot,
+    /// Derived once from the immutable configuration snapshot and reused by
+    /// every Markdown copy in this session.
+    comment_types_arena: std.heap.ArenaAllocator,
+    comment_type_descriptions: ?[]const config.CommentTypes.Description = null,
     /// Set only for the initial interactive launch. Replacement cores default to false.
     open_review_source_picker: bool = false,
 
@@ -50,7 +54,13 @@ pub const Core = struct {
             .clipboard = clipboard,
             .logger = logger,
             .configuration = configuration,
+            .comment_types_arena = std.heap.ArenaAllocator.init(allocator),
         };
+    }
+
+    pub fn deinit(self: *Core) void {
+        self.comment_types_arena.deinit();
+        self.* = undefined;
     }
 
     pub fn dispatcher(self: *Core) dispatcher_module.Dispatcher {
@@ -112,8 +122,7 @@ pub const Core = struct {
                 const comments = try self.comment_provider.getComments(self.io);
                 if (comments.len == 0) return error.NoComments;
                 const overview = try self.review_provider.getDiffOverview(self.io);
-                const type_descriptions = try config.CommentTypes.descriptions(self.allocator, self.configuration);
-                defer self.allocator.free(type_descriptions);
+                const type_descriptions = try cachedCommentTypeDescriptions(self);
 
                 const markdown = try output.markdown.serialize(
                     self.allocator,
@@ -179,6 +188,16 @@ pub const Core = struct {
         };
     }
 };
+
+fn cachedCommentTypeDescriptions(self: *Core) Allocator.Error![]const config.CommentTypes.Description {
+    if (self.comment_type_descriptions == null) {
+        self.comment_type_descriptions = try config.CommentTypes.descriptions(
+            self.comment_types_arena.allocator(),
+            self.configuration,
+        );
+    }
+    return self.comment_type_descriptions.?;
+}
 
 fn configuredCommentText(snapshot: config.Snapshot, field: []const u8) []const u8 {
     const root = switch (snapshot.configuration) {
@@ -435,6 +454,7 @@ test "core routes file listings and text search through their providers" {
         },
         .{ .configuration = .{ .object = .empty }, .diagnostic = null },
     );
+    defer core.deinit();
 
     const protocol = @import("json_protocol.zig");
     for (std.enums.values(model.TextSearchMode)) |mode| {
@@ -570,6 +590,7 @@ test "core lists current repository data without changing working-tree, range, o
             .{ .allocator = std.testing.allocator, .context = &context, .vtable = &silent_logger_vtable },
             .{ .configuration = .{ .object = .empty }, .diagnostic = null },
         );
+        defer core.deinit();
         _ = try core.dispatch(.{ .create_comment = .{ .body = "keep review comment", .target = .review } });
         _ = try core.dispatch(.{ .create_comment = .{ .body = "keep file comment", .target = .{ .file = .{ .path = "tracked.txt" } } } });
         const before_review = try ReviewState.encode(&core);
@@ -757,6 +778,7 @@ test "core edits and deletes only the requested comment with useful errors" {
             },
             .{ .configuration = .{ .object = .empty }, .diagnostic = null },
         );
+        defer core.deinit();
 
         try std.testing.expectError(error.InvalidComment, core.dispatch(.{ .create_comment = .{
             .body = " \n",
@@ -899,6 +921,7 @@ test "core copies validated file paths exactly without accessing the file" {
         },
         .{ .configuration = .{ .object = .empty }, .diagnostic = null },
     );
+    defer core.deinit();
 
     const relative_path = "nested/deleted ü.txt";
     const relative = (try core.dispatch(.{ .copy_file_path = .{
@@ -1036,6 +1059,7 @@ test "core copies comments with configured text and type descriptions" {
         .{ .allocator = std.testing.allocator, .context = &dependencies, .vtable = &TestDependencies.logger_vtable },
         .{ .configuration = configuration, .diagnostic = null },
     );
+    defer core.deinit();
 
     try std.testing.expectError(error.NoComments, core.dispatch(.{ .copy_comments_as_markdown = .{ .file_order = &.{"src/auth.zig"} } }));
     try std.testing.expect(dependencies.copied == null);
@@ -1058,6 +1082,7 @@ test "core copies comments with configured text and type descriptions" {
     core.configuration.configuration = try std.json.parseFromSliceLeaky(std.json.Value, arena.allocator(),
         \\{"comments":{"intro":"Review first\nThen fix","outro":"Summarize","types":[{"name":"CUSTOM","description":"Ask nicely"},{"name":"ISSUE","description":""}]}}
     , .{});
+    core.comment_type_descriptions = null;
     _ = try core.dispatch(.{ .copy_comments_as_markdown = .{ .file_order = &.{"src/auth.zig"} } });
     const configured_copy = dependencies.copied.?;
     dependencies.copied = null;
@@ -1070,6 +1095,7 @@ test "core copies comments with configured text and type descriptions" {
     core.configuration.configuration = try std.json.parseFromSliceLeaky(std.json.Value, arena.allocator(),
         \\{"comments":{"intro":"Review first\nThen fix","outro":"Summarize","types":[{"name":"CUSTOM","description":"Ask nicely"}],"showTypeDescriptions":false}}
     , .{});
+    core.comment_type_descriptions = null;
     _ = try core.dispatch(.{ .copy_comments_as_markdown = .{ .file_order = &.{"src/auth.zig"} } });
     const disabled_copy = dependencies.copied.?;
     dependencies.copied = null;
