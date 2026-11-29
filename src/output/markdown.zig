@@ -3,14 +3,37 @@ const model = @import("../app/model.zig");
 
 const Allocator = std.mem.Allocator;
 
+const LocationComment = struct {
+    comment: model.Comment,
+    index: usize,
+};
+
 /// Serializes review comments as a deterministic Markdown list.
 ///
-/// The caller owns the returned memory. The input slice and the strings it
-/// references are never modified.
-pub fn serialize(allocator: Allocator, comments: []const model.Comment, intro: []const u8, outro: []const u8, repository_name: []const u8, source_label: []const u8) ![]u8 {
-    const sorted = try allocator.dupe(model.Comment, comments);
-    defer allocator.free(sorted);
-    std.mem.sort(model.Comment, sorted, {}, commentLessThan);
+/// Review comments are emitted first in their original order. File and line
+/// comments follow the explicit file tree order provided by the caller. The
+/// caller owns the returned memory.
+pub fn serialize(
+    allocator: Allocator,
+    comments: []const model.Comment,
+    intro: []const u8,
+    outro: []const u8,
+    repository_name: []const u8,
+    source_label: []const u8,
+    file_order: []const []const u8,
+) ![]u8 {
+    var review_comments: std.ArrayList(model.Comment) = .empty;
+    defer review_comments.deinit(allocator);
+    var location_comments: std.ArrayList(LocationComment) = .empty;
+    defer location_comments.deinit(allocator);
+    for (comments, 0..) |comment, index| {
+        switch (comment.target) {
+            .review => try review_comments.append(allocator, comment),
+            .file, .line => try location_comments.append(allocator, .{ .comment = comment, .index = index }),
+        }
+    }
+    const sort_context: LocationSortContext = .{ .file_order = file_order };
+    std.mem.sort(LocationComment, location_comments.items, sort_context, locationLessThan);
 
     var output: std.Io.Writer.Allocating = .init(allocator);
     defer output.deinit();
@@ -27,34 +50,13 @@ pub fn serialize(allocator: Allocator, comments: []const model.Comment, intro: [
         try writer.print("{s}: {s}\n\n", .{ repository_name, source_label });
     }
 
-    const has_review_comments = sorted.len > 0 and sorted[0].target == .review;
+    const has_review_comments = review_comments.items.len > 0;
     if (has_review_comments) try writer.writeAll("Review comments:\n\n");
-    var wrote_location_heading = false;
-    for (sorted) |comment| {
-        if (has_review_comments and comment.target != .review and !wrote_location_heading) {
-            try writer.writeAll("\nFile and line comments:\n\n");
-            wrote_location_heading = true;
-        }
-        try writer.writeAll("- ");
-        switch (comment.target) {
-            .review => {},
-            .file => |target| try writer.writeAll(target.path),
-            .line => |target| {
-                try writer.print("{s}:{d}", .{ target.path, target.startLine });
-                if (target.endLine != target.startLine) {
-                    try writer.print("-{d}", .{target.endLine});
-                }
-            },
-        }
-        if (comment.target != .review) try writer.writeAll(" - ");
-        if (comment.commentType) |comment_type| {
-            try writer.writeByte('[');
-            try writeCommentType(writer, comment_type);
-            try writer.writeAll("] ");
-        }
-        try writeCommentBody(writer, comment.body);
-        try writer.writeByte('\n');
+    for (review_comments.items) |comment| try writeComment(writer, comment);
+    if (has_review_comments and location_comments.items.len > 0) {
+        try writer.writeAll("\nFile and line comments:\n\n");
     }
+    for (location_comments.items) |entry| try writeComment(writer, entry.comment);
 
     if (outro_text.len > 0) {
         try writer.writeByte('\n');
@@ -63,6 +65,28 @@ pub fn serialize(allocator: Allocator, comments: []const model.Comment, intro: [
     }
 
     return output.toOwnedSlice();
+}
+
+fn writeComment(writer: *std.Io.Writer, comment: model.Comment) !void {
+    try writer.writeAll("- ");
+    switch (comment.target) {
+        .review => {},
+        .file => |target| try writer.writeAll(target.path),
+        .line => |target| {
+            try writer.print("{s}:{d}", .{ target.path, target.startLine });
+            if (target.endLine != target.startLine) {
+                try writer.print("-{d}", .{target.endLine});
+            }
+        },
+    }
+    if (comment.target != .review) try writer.writeAll(" - ");
+    if (comment.commentType) |comment_type| {
+        try writer.writeByte('[');
+        try writeCommentType(writer, comment_type);
+        try writer.writeAll("] ");
+    }
+    try writeCommentBody(writer, comment.body);
+    try writer.writeByte('\n');
 }
 
 fn writeCommentType(writer: *std.Io.Writer, comment_type: []const u8) !void {
@@ -82,16 +106,28 @@ fn writeCommentBody(writer: *std.Io.Writer, body: []const u8) !void {
     try writer.writeAll(remaining);
 }
 
-fn commentLessThan(_: void, lhs: model.Comment, rhs: model.Comment) bool {
-    const path_order = std.mem.order(u8, targetPath(lhs.target), targetPath(rhs.target));
-    if (path_order != .eq) return path_order == .lt;
+const LocationSortContext = struct {
+    file_order: []const []const u8,
+};
 
-    const target_order = compareTargets(lhs.target, rhs.target);
+fn locationLessThan(context: LocationSortContext, lhs: LocationComment, rhs: LocationComment) bool {
+    const left_path = targetPath(lhs.comment.target);
+    const right_path = targetPath(rhs.comment.target);
+    const left_index = fileOrderIndex(context.file_order, left_path);
+    const right_index = fileOrderIndex(context.file_order, right_path);
+    if (left_index != right_index) return left_index < right_index;
+
+    const target_order = compareTargets(lhs.comment.target, rhs.comment.target);
     if (target_order != .eq) return target_order == .lt;
 
-    const body_order = std.mem.order(u8, lhs.body, rhs.body);
-    if (body_order != .eq) return body_order == .lt;
-    return std.mem.order(u8, lhs.id, rhs.id) == .lt;
+    return lhs.index < rhs.index;
+}
+
+fn fileOrderIndex(file_order: []const []const u8, path: []const u8) usize {
+    for (file_order, 0..) |candidate, index| {
+        if (std.mem.eql(u8, candidate, path)) return index;
+    }
+    return std.math.maxInt(usize);
 }
 
 fn targetPath(target: model.CommentTarget) []const u8 {
@@ -147,10 +183,10 @@ test "typed and untyped comments retain location and body formatting" {
             .endLine = 61,
         } } },
     };
-    const markdown = try serialize(std.testing.allocator, &comments, "", "", "", "");
+    const markdown = try serialize(std.testing.allocator, &comments, "", "", "", "", &.{ "src/auth.zig", "README.md" });
     defer std.testing.allocator.free(markdown);
     try std.testing.expectEqualStrings(
-        "- README.md - Plain\n- src/auth.zig:42 - [ISSUE] Handle expiry\n- src/auth.zig:58-61 - [A\\[B\\]\\\\C] Safe\n",
+        "- src/auth.zig:42 - [ISSUE] Handle expiry\n- src/auth.zig:58-61 - [A\\[B\\]\\\\C] Safe\n- README.md - Plain\n",
         markdown,
     );
 }
@@ -167,7 +203,7 @@ test "intro and outro surround sorted comments with one blank line" {
         .{ .intro = "First line\nSecond line\n", .outro = "\nLast line\nDone", .expected = "First line\nSecond line\n\n- a.txt - First\n- b.txt - Second\n\nLast line\nDone\n" },
     };
     for (cases) |case| {
-        const markdown = try serialize(std.testing.allocator, &comments, case.intro, case.outro, "", "");
+        const markdown = try serialize(std.testing.allocator, &comments, case.intro, case.outro, "", "", &.{ "a.txt", "b.txt" });
         defer std.testing.allocator.free(markdown);
         try std.testing.expectEqualStrings(case.expected, markdown);
     }
@@ -178,7 +214,7 @@ test "review header follows intro and precedes sorted comments" {
         .{ .id = "2", .body = "Second", .target = .{ .file = .{ .path = "b.txt" } } },
         .{ .id = "1", .body = "First", .target = .{ .file = .{ .path = "a.txt" } } },
     };
-    const markdown = try serialize(std.testing.allocator, &comments, "Intro", "Outro", "rvw", "PR #100");
+    const markdown = try serialize(std.testing.allocator, &comments, "Intro", "Outro", "rvw", "PR #100", &.{ "a.txt", "b.txt" });
     defer std.testing.allocator.free(markdown);
     try std.testing.expectEqualStrings(
         "Intro\n\nrvw: PR #100\n\n- a.txt - First\n- b.txt - Second\n\nOutro\n",
@@ -193,10 +229,10 @@ test "review comments precede mixed locations and retain configured text and typ
         .{ .id = "file", .body = "File note", .target = .{ .file = .{ .path = "a.txt" } } },
         .{ .id = "review-1", .body = "Design question", .commentType = "CUSTOM", .target = .review },
     };
-    const markdown = try serialize(std.testing.allocator, &comments, "Intro", "Outro", "rvw", "PR #233");
+    const markdown = try serialize(std.testing.allocator, &comments, "Intro", "Outro", "rvw", "PR #233", &.{ "a.txt" });
     defer std.testing.allocator.free(markdown);
     try std.testing.expectEqualStrings(
-        "Intro\n\nrvw: PR #233\n\nReview comments:\n\n- [CUSTOM] Design question\n- Summary\n  Next step\n\nFile and line comments:\n\n- a.txt - File note\n- a.txt:2-4 - Line note\n\nOutro\n",
+        "Intro\n\nrvw: PR #233\n\nReview comments:\n\n- Summary\n  Next step\n- [CUSTOM] Design question\n\nFile and line comments:\n\n- a.txt - File note\n- a.txt:2-4 - Line note\n\nOutro\n",
         markdown,
     );
 }
@@ -206,7 +242,35 @@ test "review-only Markdown has no location references or empty location section"
         .{ .id = "1", .body = "Summary", .target = .review },
         .{ .id = "2", .body = "Question", .commentType = "QUESTION", .target = .review },
     };
-    const markdown = try serialize(std.testing.allocator, &comments, "", "", "", "");
+    const markdown = try serialize(std.testing.allocator, &comments, "", "", "", "", &.{});
     defer std.testing.allocator.free(markdown);
-    try std.testing.expectEqualStrings("Review comments:\n\n- [QUESTION] Question\n- Summary\n", markdown);
+    try std.testing.expectEqualStrings("Review comments:\n\n- Summary\n- [QUESTION] Question\n", markdown);
+}
+
+test "markdown export follows review creation order and file tree order" {
+    const comments = [_]model.Comment{
+        .{ .id = "line", .body = "Line note", .target = .{ .line = .{
+            .path = "src/a-first.js",
+            .side = .new,
+            .startLine = 3,
+            .endLine = 3,
+        } } },
+        .{ .id = "root", .body = "Root note", .target = .{ .file = .{ .path = "README.md" } } },
+        .{ .id = "review-z", .body = "Z review", .target = .review },
+        .{ .id = "review-a", .body = "A review", .target = .review },
+    };
+    const markdown = try serialize(
+        std.testing.allocator,
+        &comments,
+        "",
+        "",
+        "",
+        "",
+        &.{ "src/a-first.js", "README.md" },
+    );
+    defer std.testing.allocator.free(markdown);
+    try std.testing.expectEqualStrings(
+        "Review comments:\n\n- Z review\n- A review\n\nFile and line comments:\n\n- src/a-first.js:3 - Line note\n- README.md - Root note\n",
+        markdown,
+    );
 }

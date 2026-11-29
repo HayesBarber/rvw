@@ -23,7 +23,7 @@ pub fn dispatchJson(allocator: Allocator, dispatcher: dispatcher_module.Dispatch
     };
     defer parsed.deinit();
 
-    const request = decodeRequestValue(parsed.value) catch |err| return encodeEnvelopeError(
+    const request = decodeRequestValue(allocator, parsed.value) catch |err| return encodeEnvelopeError(
         allocator,
         if (err == error.UnknownOperation) .unknown_operation else .malformed_request,
     );
@@ -89,9 +89,9 @@ fn decodeRevision(value: ?std.json.Value) error{MalformedRequest}![]const u8 {
     return revision;
 }
 
-pub const DecodeError = error{ MalformedRequest, UnknownOperation };
+pub const DecodeError = error{ MalformedRequest, UnknownOperation, OutOfMemory };
 
-pub fn decodeRequestValue(value: std.json.Value) DecodeError!model.Request {
+pub fn decodeRequestValue(allocator: Allocator, value: std.json.Value) DecodeError!model.Request {
     const object = switch (value) {
         .object => |object| object,
         else => return error.MalformedRequest,
@@ -129,7 +129,9 @@ pub fn decodeRequestValue(value: std.json.Value) DecodeError!model.Request {
         return .{ .get_file_diff = .{ .diff_id = diff_id, .path = path } };
     }
     if (std.mem.eql(u8, operation, "get_comments")) return .get_comments;
-    if (std.mem.eql(u8, operation, "copy_comments_as_markdown")) return .copy_comments_as_markdown;
+    if (std.mem.eql(u8, operation, "copy_comments_as_markdown")) return .{ .copy_comments_as_markdown = .{
+        .file_order = try optionalStringArray(allocator, object.get("fileOrder")),
+    } };
     if (std.mem.eql(u8, operation, "copy_file_path")) {
         const path = jsonString(object.get("path")) orelse return error.MalformedRequest;
         const format_value = jsonString(object.get("format")) orelse return error.MalformedRequest;
@@ -174,6 +176,22 @@ fn optionalJsonString(value: ?std.json.Value) DecodeError!?[]const u8 {
         .string => |string| string,
         else => error.MalformedRequest,
     };
+}
+
+fn optionalStringArray(allocator: Allocator, value: ?std.json.Value) DecodeError![]const []const u8 {
+    const array = switch (value orelse return &.{}) {
+        .null => return &.{},
+        .array => |array| array,
+        else => return error.MalformedRequest,
+    };
+    const items = try allocator.alloc([]const u8, array.items.len);
+    for (array.items, 0..) |item, index| {
+        items[index] = switch (item) {
+            .string => |string| string,
+            else => return error.MalformedRequest,
+        };
+    }
+    return items;
 }
 
 fn jsonUnsigned(value: ?std.json.Value) ?usize {
@@ -232,7 +250,7 @@ test "comment mutation requests decode optional types" {
         .{},
     );
     defer parsed_edit.deinit();
-    const edit = try decodeRequestValue(parsed_edit.value);
+    const edit = try decodeRequestValue(std.testing.allocator, parsed_edit.value);
     try std.testing.expectEqualStrings("comment-7", edit.edit_comment.comment_id);
     try std.testing.expectEqualStrings("revised", edit.edit_comment.body);
     try std.testing.expectEqualStrings("QUESTION", edit.edit_comment.comment_type.?);
@@ -244,7 +262,7 @@ test "comment mutation requests decode optional types" {
         .{},
     );
     defer parsed_delete.deinit();
-    const delete = try decodeRequestValue(parsed_delete.value);
+    const delete = try decodeRequestValue(std.testing.allocator, parsed_delete.value);
     try std.testing.expectEqualStrings("comment-7", delete.delete_comment.comment_id);
 
     var parsed_clear = try std.json.parseFromSlice(
@@ -254,7 +272,7 @@ test "comment mutation requests decode optional types" {
         .{},
     );
     defer parsed_clear.deinit();
-    const clear = try decodeRequestValue(parsed_clear.value);
+    const clear = try decodeRequestValue(std.testing.allocator, parsed_clear.value);
     try std.testing.expectEqual(model.Request.clear_comments, clear);
 }
 
@@ -266,7 +284,7 @@ test "reload review request decodes" {
         .{},
     );
     defer parsed.deinit();
-    try std.testing.expect((try decodeRequestValue(parsed.value)).reload_review.source == null);
+    try std.testing.expect((try decodeRequestValue(std.testing.allocator, parsed.value)).reload_review.source == null);
 }
 
 test "file path copy requests require a supported format" {
@@ -277,7 +295,7 @@ test "file path copy requests require a supported format" {
         .{},
     );
     defer parsed_relative.deinit();
-    const relative = try decodeRequestValue(parsed_relative.value);
+    const relative = try decodeRequestValue(std.testing.allocator, parsed_relative.value);
     try std.testing.expectEqualStrings("nested/renamed ü.txt", relative.copy_file_path.path);
     try std.testing.expectEqual(model.FilePathFormat.relative, relative.copy_file_path.format);
 
@@ -288,7 +306,7 @@ test "file path copy requests require a supported format" {
         .{},
     );
     defer parsed_invalid.deinit();
-    try std.testing.expectError(error.MalformedRequest, decodeRequestValue(parsed_invalid.value));
+    try std.testing.expectError(error.MalformedRequest, decodeRequestValue(std.testing.allocator, parsed_invalid.value));
 }
 
 fn decodeLog(value: std.json.Value) DecodeError!model.Request {
@@ -319,7 +337,7 @@ test "log relay validates fields and preserves context and trace" {
     ;
     var parsed = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, input, .{});
     defer parsed.deinit();
-    const event = (try decodeRequestValue(parsed.value)).log;
+    const event = (try decodeRequestValue(std.testing.allocator, parsed.value)).log;
     try std.testing.expectEqual(log.Source.frontend, event.source);
     const encoded = try log.encodeEvent(std.testing.allocator, std.testing.io, event);
     defer std.testing.allocator.free(encoded);
@@ -336,7 +354,7 @@ test "log relay validates fields and preserves context and trace" {
     }) |invalid| {
         var bad = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, invalid, .{});
         defer bad.deinit();
-        try std.testing.expectError(error.MalformedRequest, decodeRequestValue(bad.value));
+        try std.testing.expectError(error.MalformedRequest, decodeRequestValue(std.testing.allocator, bad.value));
     }
 }
 
@@ -345,7 +363,7 @@ test "null relay options are omitted" {
         \\{"type":"log","level":"err","message":"event","context":null,"traceId":null}
     , .{});
     defer parsed.deinit();
-    const event = (try decodeRequestValue(parsed.value)).log;
+    const event = (try decodeRequestValue(std.testing.allocator, parsed.value)).log;
     try std.testing.expect(event.context == null);
     try std.testing.expect(event.traceId == null);
 }
@@ -356,7 +374,7 @@ test "text search parses both modes and requires query and mode strings" {
         defer std.testing.allocator.free(input);
         var parsed = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, input, .{});
         defer parsed.deinit();
-        const request = (try decodeRequestValue(parsed.value)).search_text;
+        const request = (try decodeRequestValue(std.testing.allocator, parsed.value)).search_text;
         try std.testing.expectEqual(mode, request.mode);
         try std.testing.expectEqualStrings("雪😀", request.query);
     }
@@ -374,7 +392,7 @@ test "text search parses both modes and requires query and mode strings" {
     }) |input| {
         var parsed = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, input, .{});
         defer parsed.deinit();
-        try std.testing.expectError(error.MalformedRequest, decodeRequestValue(parsed.value));
+        try std.testing.expectError(error.MalformedRequest, decodeRequestValue(std.testing.allocator, parsed.value));
     }
 }
 
@@ -395,7 +413,7 @@ test "review comment targets decode and encode without location fields" {
         \\{"type":"create_comment","body":"Summary","commentType":"QUESTION","target":{"kind":"review"}}
     , .{});
     defer parsed.deinit();
-    const request = try decodeRequestValue(parsed.value);
+    const request = try decodeRequestValue(std.testing.allocator, parsed.value);
     try std.testing.expect(request.create_comment.target == .review);
     try std.testing.expectEqualStrings("QUESTION", request.create_comment.comment_type.?);
     const encoded = try encodeResponse(std.testing.allocator, .{ .comment = .{
@@ -426,7 +444,7 @@ test "review comment requests reject location fields and still require a target"
     for (inputs) |input| {
         var parsed = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, input, .{});
         defer parsed.deinit();
-        try std.testing.expectError(error.MalformedRequest, decodeRequestValue(parsed.value));
+        try std.testing.expectError(error.MalformedRequest, decodeRequestValue(std.testing.allocator, parsed.value));
     }
 }
 
@@ -509,7 +527,7 @@ test "reload sources preserve full commit IDs and keep the working tree explicit
         defer std.testing.allocator.free(input);
         var parsed = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, input, .{});
         defer parsed.deinit();
-        const decoded = (try decodeRequestValue(parsed.value)).reload_review.source.?;
+        const decoded = (try decodeRequestValue(std.testing.allocator, parsed.value)).reload_review.source.?;
         try std.testing.expectEqualDeep(source, decoded);
     }
     for ([_][]const u8{
@@ -545,6 +563,6 @@ test "reload sources preserve full commit IDs and keep the working tree explicit
         defer std.testing.allocator.free(input);
         var parsed = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, input, .{});
         defer parsed.deinit();
-        try std.testing.expectError(error.MalformedRequest, decodeRequestValue(parsed.value));
+        try std.testing.expectError(error.MalformedRequest, decodeRequestValue(std.testing.allocator, parsed.value));
     }
 }

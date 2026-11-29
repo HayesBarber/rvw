@@ -87,7 +87,7 @@ fn acknowledgeLaunchIntent(handler: *Handler, req: *httpz.Request, res: *httpz.R
     var parsed = std.json.parseFromSlice(std.json.Value, res.arena, body, .{}) catch
         return handler.failure(res, .bad_request, .malformed_request);
     defer parsed.deinit();
-    const request = json_protocol.decodeRequestValue(parsed.value) catch
+    const request = json_protocol.decodeRequestValue(res.arena, parsed.value) catch
         return handler.failure(res, .bad_request, .malformed_request);
     if (request != .acknowledge_launch_intent) return handler.failure(res, .bad_request, .malformed_request);
     return handler.dispatchRequest(req, res, request);
@@ -119,7 +119,7 @@ fn reloadReview(handler: *Handler, req: *httpz.Request, res: *httpz.Response) !v
     var parsed = std.json.parseFromSlice(std.json.Value, res.arena, body, .{}) catch
         return handler.failure(res, .bad_request, .malformed_request);
     defer parsed.deinit();
-    const request = json_protocol.decodeRequestValue(parsed.value) catch
+    const request = json_protocol.decodeRequestValue(res.arena, parsed.value) catch
         return handler.failure(res, .bad_request, .malformed_request);
     switch (request) {
         .reload_review => return handler.dispatchRequest(req, res, request),
@@ -133,7 +133,7 @@ fn searchText(handler: *Handler, req: *httpz.Request, res: *httpz.Response) !voi
     var parsed = std.json.parseFromSlice(std.json.Value, res.arena, body, .{}) catch
         return handler.failure(res, .bad_request, .malformed_request);
     defer parsed.deinit();
-    const request = json_protocol.decodeRequestValue(parsed.value) catch
+    const request = json_protocol.decodeRequestValue(res.arena, parsed.value) catch
         return handler.failure(res, .bad_request, .malformed_request);
     switch (request) {
         .search_text => return handler.dispatchRequest(req, res, request),
@@ -185,7 +185,7 @@ fn createComment(handler: *Handler, req: *httpz.Request, res: *httpz.Response) !
     var parsed = std.json.parseFromSlice(std.json.Value, res.arena, body, .{}) catch
         return handler.failure(res, .bad_request, .malformed_request);
     defer parsed.deinit();
-    const request = json_protocol.decodeRequestValue(parsed.value) catch
+    const request = json_protocol.decodeRequestValue(res.arena, parsed.value) catch
         return handler.failure(res, .bad_request, .malformed_request);
     switch (request) {
         .create_comment => return handler.dispatchCreated(req, res, request),
@@ -200,7 +200,7 @@ fn editComment(handler: *Handler, req: *httpz.Request, res: *httpz.Response) !vo
     var parsed = std.json.parseFromSlice(std.json.Value, res.arena, body, .{}) catch
         return handler.failure(res, .bad_request, .malformed_request);
     defer parsed.deinit();
-    const request = json_protocol.decodeRequestValue(parsed.value) catch
+    const request = json_protocol.decodeRequestValue(res.arena, parsed.value) catch
         return handler.failure(res, .bad_request, .malformed_request);
     switch (request) {
         .edit_comment => |details| {
@@ -220,7 +220,7 @@ fn deleteComment(handler: *Handler, req: *httpz.Request, res: *httpz.Response) !
     var parsed = std.json.parseFromSlice(std.json.Value, res.arena, body, .{}) catch
         return handler.failure(res, .bad_request, .malformed_request);
     defer parsed.deinit();
-    const request = json_protocol.decodeRequestValue(parsed.value) catch
+    const request = json_protocol.decodeRequestValue(res.arena, parsed.value) catch
         return handler.failure(res, .bad_request, .malformed_request);
     switch (request) {
         .delete_comment => |details| {
@@ -255,7 +255,7 @@ fn copyCommentsAsMarkdown(handler: *Handler, req: *httpz.Request, res: *httpz.Re
     var parsed = std.json.parseFromSlice(std.json.Value, res.arena, body, .{}) catch
         return handler.failure(res, .bad_request, .malformed_request);
     defer parsed.deinit();
-    const request = json_protocol.decodeRequestValue(parsed.value) catch
+    const request = json_protocol.decodeRequestValue(res.arena, parsed.value) catch
         return handler.failure(res, .bad_request, .malformed_request);
     switch (request) {
         .copy_comments_as_markdown => return handler.dispatchRequest(req, res, request),
@@ -269,7 +269,7 @@ fn copyFilePath(handler: *Handler, req: *httpz.Request, res: *httpz.Response) !v
     var parsed = std.json.parseFromSlice(std.json.Value, res.arena, body, .{}) catch
         return handler.failure(res, .bad_request, .malformed_request);
     defer parsed.deinit();
-    const request = json_protocol.decodeRequestValue(parsed.value) catch
+    const request = json_protocol.decodeRequestValue(res.arena, parsed.value) catch
         return handler.failure(res, .bad_request, .malformed_request);
     switch (request) {
         .copy_file_path => return handler.dispatchRequest(req, res, request),
@@ -283,7 +283,7 @@ fn clearComments(handler: *Handler, req: *httpz.Request, res: *httpz.Response) !
     var parsed = std.json.parseFromSlice(std.json.Value, res.arena, body, .{}) catch
         return handler.failure(res, .bad_request, .malformed_request);
     defer parsed.deinit();
-    const request = json_protocol.decodeRequestValue(parsed.value) catch
+    const request = json_protocol.decodeRequestValue(res.arena, parsed.value) catch
         return handler.failure(res, .bad_request, .malformed_request);
     switch (request) {
         .clear_comments => return handler.dispatchRequest(req, res, request),
@@ -340,7 +340,7 @@ fn submitLog(handler: *Handler, req: *httpz.Request, res: *httpz.Response) !void
     const body = req.body() orelse return handler.failure(res, .bad_request, .malformed_request);
     var parsed = std.json.parseFromSlice(std.json.Value, res.arena, body, .{}) catch return handler.failure(res, .bad_request, .malformed_request);
     defer parsed.deinit();
-    const request = json_protocol.decodeRequestValue(parsed.value) catch return handler.failure(res, .bad_request, .malformed_request);
+    const request = json_protocol.decodeRequestValue(res.arena, parsed.value) catch return handler.failure(res, .bad_request, .malformed_request);
     if (request != .log) return handler.failure(res, .bad_request, .malformed_request);
     return handler.dispatchRequest(req, res, request);
 }
