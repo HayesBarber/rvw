@@ -123,6 +123,7 @@ pub const Core = struct {
                         .source_label = overview.compactSourceLabel,
                     },
                     details.file_order,
+                    &.{},
                 );
                 defer self.allocator.free(markdown);
                 try self.clipboard.copy(self.io, markdown);

@@ -13,12 +13,19 @@ pub const ReviewSource = struct {
     source_label: []const u8,
 };
 
+/// A type name paired with the description shown in the exported legend.
+pub const TypeDescription = struct {
+    name: []const u8,
+    description: []const u8,
+};
+
 /// Serializes review comments as a deterministic Markdown list.
 ///
 /// Review comments are emitted first in their original order under an H2. File
 /// and line comments follow the explicit file tree order provided by the caller
 /// under their own H2. When a source is supplied, an H1 names the repository and
-/// source before the intro. The caller owns the returned memory.
+/// source before the intro. Supplied type descriptions add a "Comment Types"
+/// section before the comment sections. The caller owns the returned memory.
 pub fn serialize(
     allocator: Allocator,
     comments: []const model.Comment,
@@ -26,6 +33,7 @@ pub fn serialize(
     outro: []const u8,
     source: ?ReviewSource,
     file_order: []const []const u8,
+    type_descriptions: []const TypeDescription,
 ) ![]u8 {
     var review_comments: std.ArrayList(model.Comment) = .empty;
     defer review_comments.deinit(allocator);
@@ -56,6 +64,45 @@ pub fn serialize(
     if (intro_text.len > 0) {
         try writer.writeAll(intro_text);
         try writer.writeAll("\n\n");
+    }
+
+    var legend_entries: std.ArrayList(TypeDescription) = .empty;
+    defer legend_entries.deinit(allocator);
+    for (type_descriptions) |candidate| {
+        const description = std.mem.trim(u8, candidate.description, &std.ascii.whitespace);
+        if (description.len == 0) continue;
+        var already_listed = false;
+        for (legend_entries.items) |listed| {
+            if (std.mem.eql(u8, listed.name, candidate.name)) {
+                already_listed = true;
+                break;
+            }
+        }
+        if (already_listed) continue;
+        var used = false;
+        for (comments) |comment| {
+            if (comment.commentType) |name| {
+                if (std.mem.eql(u8, name, candidate.name)) {
+                    used = true;
+                    break;
+                }
+            }
+        }
+        if (used) try legend_entries.append(allocator, .{
+            .name = candidate.name,
+            .description = description,
+        });
+    }
+    if (legend_entries.items.len > 0) {
+        try writeHeading(writer, 2, "Comment Types", .{});
+        for (legend_entries.items) |entry| {
+            try writer.writeAll("- [");
+            try writeCommentType(writer, entry.name);
+            try writer.writeAll("] - ");
+            try writer.writeAll(entry.description);
+            try writer.writeByte('\n');
+        }
+        try writer.writeByte('\n');
     }
 
     const has_review_comments = review_comments.items.len > 0;
@@ -199,7 +246,7 @@ test "typed and untyped comments retain location and body formatting" {
             .endLine = 61,
         } } },
     };
-    const markdown = try serialize(std.testing.allocator, &comments, "", "", null, &.{ "src/auth.zig", "README.md" });
+    const markdown = try serialize(std.testing.allocator, &comments, "", "", null, &.{ "src/auth.zig", "README.md" }, &.{});
     defer std.testing.allocator.free(markdown);
     try std.testing.expectEqualStrings(
         "## File and line comments\n\n- src/auth.zig:42 - [ISSUE] Handle expiry\n- src/auth.zig:58-61 - [A\\[B\\]\\\\C] Safe\n- README.md - Plain\n",
@@ -219,7 +266,7 @@ test "intro and outro surround sorted comments with one blank line" {
         .{ .intro = "First line\nSecond line\n", .outro = "\nLast line\nDone", .expected = "First line\nSecond line\n\n## File and line comments\n\n- a.txt - First\n- b.txt - Second\n\nLast line\nDone\n" },
     };
     for (cases) |case| {
-        const markdown = try serialize(std.testing.allocator, &comments, case.intro, case.outro, null, &.{ "a.txt", "b.txt" });
+        const markdown = try serialize(std.testing.allocator, &comments, case.intro, case.outro, null, &.{ "a.txt", "b.txt" }, &.{});
         defer std.testing.allocator.free(markdown);
         try std.testing.expectEqualStrings(case.expected, markdown);
     }
@@ -233,7 +280,7 @@ test "source header precedes intro and sorted comments" {
     const markdown = try serialize(std.testing.allocator, &comments, "Intro", "Outro", .{
         .repository_name = "rvw",
         .source_label = "PR #100",
-    }, &.{ "a.txt", "b.txt" });
+    }, &.{ "a.txt", "b.txt" }, &.{});
     defer std.testing.allocator.free(markdown);
     try std.testing.expectEqualStrings(
         "# Reviewing rvw: PR #100\n\nIntro\n\n## File and line comments\n\n- a.txt - First\n- b.txt - Second\n\nOutro\n",
@@ -251,7 +298,7 @@ test "review comments precede mixed locations and retain configured text and typ
     const markdown = try serialize(std.testing.allocator, &comments, "Intro", "Outro", .{
         .repository_name = "rvw",
         .source_label = "PR #233",
-    }, &.{"a.txt"});
+    }, &.{"a.txt"}, &.{});
     defer std.testing.allocator.free(markdown);
     try std.testing.expectEqualStrings(
         "# Reviewing rvw: PR #233\n\nIntro\n\n## Review comments\n\n- Summary\n  Next step\n- [CUSTOM] Design question\n\n## File and line comments\n\n- a.txt - File note\n- a.txt:2-4 - Line note\n\nOutro\n",
@@ -264,7 +311,7 @@ test "review-only Markdown has no location references or empty location section"
         .{ .id = "1", .body = "Summary", .target = .review },
         .{ .id = "2", .body = "Question", .commentType = "QUESTION", .target = .review },
     };
-    const markdown = try serialize(std.testing.allocator, &comments, "", "", null, &.{});
+    const markdown = try serialize(std.testing.allocator, &comments, "", "", null, &.{}, &.{});
     defer std.testing.allocator.free(markdown);
     try std.testing.expectEqualStrings("## Review comments\n\n- Summary\n- [QUESTION] Question\n", markdown);
 }
@@ -273,7 +320,7 @@ test "location comments get an H2 even without review comments" {
     const comments = [_]model.Comment{
         .{ .id = "1", .body = "Root note", .target = .{ .file = .{ .path = "README.md" } } },
     };
-    const markdown = try serialize(std.testing.allocator, &comments, "", "", null, &.{});
+    const markdown = try serialize(std.testing.allocator, &comments, "", "", null, &.{}, &.{});
     defer std.testing.allocator.free(markdown);
     try std.testing.expectEqualStrings("## File and line comments\n\n- README.md - Root note\n", markdown);
 }
@@ -285,11 +332,11 @@ test "a supplied review source must name both repository and source label" {
     try std.testing.expectError(error.MissingReviewSource, serialize(std.testing.allocator, &comments, "", "", .{
         .repository_name = "",
         .source_label = "PR #100",
-    }, &.{}));
+    }, &.{}, &.{}));
     try std.testing.expectError(error.MissingReviewSource, serialize(std.testing.allocator, &comments, "", "", .{
         .repository_name = "rvw",
         .source_label = "",
-    }, &.{}));
+    }, &.{}, &.{}));
 }
 
 test "markdown export follows review creation order and file tree order" {
@@ -311,10 +358,60 @@ test "markdown export follows review creation order and file tree order" {
         "",
         null,
         &.{ "src/a-first.js", "README.md" },
+        &.{},
     );
     defer std.testing.allocator.free(markdown);
     try std.testing.expectEqualStrings(
         "## Review comments\n\n- Z review\n- A review\n\n## File and line comments\n\n- src/a-first.js:3 - Line note\n- README.md - Root note\n",
+        markdown,
+    );
+}
+
+test "type descriptions appear once before comments in supplied order" {
+    const comments = [_]model.Comment{
+        .{ .id = "question", .body = "Why?", .commentType = "QUESTION", .target = .review },
+        .{ .id = "plain", .body = "Untyped", .target = .review },
+        .{ .id = "issue-file", .body = "Fix this", .commentType = "ISSUE", .target = .{ .file = .{ .path = "a.txt" } } },
+        .{ .id = "issue-review", .body = "Also fix this", .commentType = "ISSUE", .target = .review },
+        .{ .id = "unlisted", .body = "Unlisted type", .commentType = "UNLISTED", .target = .review },
+    };
+    const descriptions = [_]TypeDescription{
+        .{ .name = "UNUSED", .description = "Never shown" },
+        .{ .name = "ISSUE", .description = "Must fix" },
+        .{ .name = "ISSUE", .description = "Duplicate entry" },
+        .{ .name = "QUESTION", .description = "Needs clarification" },
+        .{ .name = "BLANK", .description = "  " },
+        .{ .name = "UNLISTED", .description = "" },
+    };
+    const markdown = try serialize(
+        std.testing.allocator,
+        &comments,
+        "Intro",
+        "",
+        null,
+        &.{"a.txt"},
+        &descriptions,
+    );
+    defer std.testing.allocator.free(markdown);
+    try std.testing.expectEqualStrings(
+        "Intro\n\n## Comment Types\n\n- [ISSUE] - Must fix\n- [QUESTION] - Needs clarification\n\n## Review comments\n\n- [QUESTION] Why?\n- Untyped\n- [ISSUE] Also fix this\n- [UNLISTED] Unlisted type\n\n## File and line comments\n\n- a.txt - [ISSUE] Fix this\n",
+        markdown,
+    );
+}
+
+test "blank and escaped type descriptions follow comment type formatting" {
+    const comments = [_]model.Comment{
+        .{ .id = "blank", .body = "Blank", .commentType = "BLANK", .target = .review },
+        .{ .id = "escaped", .body = "Escaped", .commentType = "A[B]\\C", .target = .review },
+    };
+    const descriptions = [_]TypeDescription{
+        .{ .name = "BLANK", .description = " \t\n " },
+        .{ .name = "A[B]\\C", .description = "Safe" },
+    };
+    const markdown = try serialize(std.testing.allocator, &comments, "", "", null, &.{}, &descriptions);
+    defer std.testing.allocator.free(markdown);
+    try std.testing.expectEqualStrings(
+        "## Comment Types\n\n- [A\\[B\\]\\\\C] - Safe\n\n## Review comments\n\n- [BLANK] Blank\n- [A\\[B\\]\\\\C] Escaped\n",
         markdown,
     );
 }
