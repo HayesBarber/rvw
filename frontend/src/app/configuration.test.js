@@ -175,7 +175,11 @@ test('wrapLines defaults to wrapping when the diff section is omitted', () => {
   assert.equal(result.relativeLineNumbers, DEFAULT_RELATIVE_LINE_NUMBERS)
   assert.equal(result.relativeLineNumbers, false)
   assert.deepEqual(result.commentTypes, DEFAULT_COMMENT_TYPES)
-  assert.deepEqual(result.commentTypeEntries, DEFAULT_COMMENT_TYPES.map((name) => ({ name, description: '' })))
+  assert.deepEqual(result.commentTypeEntries, [
+    { name: 'ISSUE', description: 'Must fix' },
+    { name: 'QUESTION', description: 'Needs clarification' },
+    { name: 'NITPICK', description: 'Optional improvement' },
+  ])
   assert.equal(result.defaultCommentType, DEFAULT_COMMENT_TYPE)
 })
 
@@ -226,6 +230,27 @@ test('removed review source config field is unsupported', () => {
   assert.equal(result.diagnostic.message, 'User configuration comments contains an unsupported field')
 })
 
+test('built-in descriptions apply to configured built-ins and blank descriptions suppress', () => {
+  const result = resolveConfiguration({
+    configuration: {
+      comments: {
+        types: [
+          { name: 'ISSUE' },
+          { name: 'QUESTION', description: '' },
+          { name: 'NITPICK', description: 'Custom guidance' },
+        ],
+      },
+    },
+    diagnostic: null,
+  })
+  assert.equal(result.diagnostic, null)
+  assert.deepEqual(result.commentTypeEntries, [
+    { name: 'ISSUE', description: 'Must fix' },
+    { name: 'QUESTION', description: '' },
+    { name: 'NITPICK', description: 'Custom guidance' },
+  ])
+})
+
 test('invalid comment type settings produce configuration diagnostics', () => {
   for (const configuration of [
     { comments: [] },
@@ -257,7 +282,7 @@ test('legacy string comment types explain the object format', () => {
   assert.equal(result.diagnostic.code, 'invalid_configuration')
   assert.equal(
     result.diagnostic.message,
-    'Each comments.types entry must be an object such as {"name":"ISSUE"}; replace "ISSUE" with {"name":"ISSUE"}',
+    'Each comments.types entry must be an object such as {"name":"ISSUE"}',
   )
 })
 

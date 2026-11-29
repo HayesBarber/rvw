@@ -12,12 +12,26 @@ export const DEFAULT_WRAP_LINES = true
 export const DEFAULT_RELATIVE_LINE_NUMBERS = false
 export const DEFAULT_COMMENT_TYPES = Object.freeze(['ISSUE', 'QUESTION', 'NITPICK'])
 export const DEFAULT_COMMENT_TYPE = null
+export const DEFAULT_COMMENT_TYPE_DESCRIPTIONS = Object.freeze({
+  ISSUE: 'Must fix',
+  QUESTION: 'Needs clarification',
+  NITPICK: 'Optional improvement',
+})
 
 const COMMENT_FIELDS = Object.freeze(['types', 'defaultType', 'intro', 'outro', 'showTypeDescriptions'])
 const COMMENT_TYPE_FIELDS = Object.freeze(['name', 'description'])
 
-function defaultCommentTypeEntries() {
-  return DEFAULT_COMMENT_TYPES.map((name) => Object.freeze({ name, description: '' }))
+function defaultCommentTypeDescription(name) {
+  return Object.hasOwn(DEFAULT_COMMENT_TYPE_DESCRIPTIONS, name)
+    ? DEFAULT_COMMENT_TYPE_DESCRIPTIONS[name]
+    : ''
+}
+
+export function defaultCommentTypeEntries() {
+  return DEFAULT_COMMENT_TYPES.map((name) => Object.freeze({
+    name,
+    description: defaultCommentTypeDescription(name),
+  }))
 }
 
 function isObject(value) {
@@ -94,7 +108,7 @@ function configuredCommentSettings(comments) {
   const entries = []
   for (const type of types) {
     if (!isObject(type)) {
-      throw new TypeError('Each comments.types entry must be an object such as {"name":"ISSUE"}; replace "ISSUE" with {"name":"ISSUE"}')
+      throw new TypeError('Each comments.types entry must be an object such as {"name":"ISSUE"}')
     }
     if (!onlyFields(type, COMMENT_TYPE_FIELDS)) {
       throw new TypeError('Each comments.types entry supports only name and description')
@@ -115,7 +129,10 @@ function configuredCommentSettings(comments) {
       throw new TypeError('Comments.types entry names must be unique')
     }
     seen.add(type.name)
-    entries.push(Object.freeze({ name: type.name, description: type.description ?? '' }))
+    entries.push(Object.freeze({
+      name: type.name,
+      description: type.description ?? defaultCommentTypeDescription(type.name),
+    }))
   }
 
   const defaultType = comments.defaultType ?? null

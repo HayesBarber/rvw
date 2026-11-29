@@ -400,7 +400,7 @@ fn schemaErrorMessage(schema_error: SchemaError) []const u8 {
         error.comments_not_object => "user configuration comments must be a JSON object",
         error.unknown_comments_field => "user configuration comments contains an unsupported field",
         error.comment_types_not_array => "user configuration comments.types must be an array",
-        error.comment_type_not_object => "each comments.types entry must be an object such as {\"name\":\"ISSUE\"}; replace \"ISSUE\" with {\"name\":\"ISSUE\"}",
+        error.comment_type_not_object => "each comments.types entry must be an object such as {\"name\":\"ISSUE\"}",
         error.comment_type_name_not_string => "each comments.types entry requires a string name",
         error.unknown_comment_type_field => "each comments.types entry supports only name and description",
         error.comment_type_description_not_string => "each comments.types description must be a string",
@@ -751,7 +751,7 @@ test "comment types preserve order and validate defaults" {
 
 test "legacy string comment types explain the object format" {
     try std.testing.expectEqualStrings(
-        "each comments.types entry must be an object such as {\"name\":\"ISSUE\"}; replace \"ISSUE\" with {\"name\":\"ISSUE\"}",
+        "each comments.types entry must be an object such as {\"name\":\"ISSUE\"}",
         schemaErrorMessage(error.comment_type_not_object),
     );
 }
@@ -856,7 +856,7 @@ test "loader reports malformed JSON and invalid schema without failing" {
     defer legacy_types.deinit();
     try std.testing.expectEqual(config.DiagnosticCode.invalid_schema, legacy_types.snapshot.diagnostic.?.code);
     try std.testing.expectEqualStrings(
-        "each comments.types entry must be an object such as {\"name\":\"ISSUE\"}; replace \"ISSUE\" with {\"name\":\"ISSUE\"}",
+        "each comments.types entry must be an object such as {\"name\":\"ISSUE\"}",
         legacy_types.snapshot.diagnostic.?.message,
     );
     try std.testing.expectEqual(@as(usize, 0), legacy_types.snapshot.configuration.object.count());
