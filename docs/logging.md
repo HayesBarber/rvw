@@ -17,4 +17,6 @@ Delivery is fire-and-forget; failures are ignored and there are no retries.
 
 Application errors use error severity. Set the threshold with `--log-level`;
 without the flag it defaults to `error`. Supported values are `error`/`err`,
-`warning`/`warn`, `info`, and `debug`. Invalid values are rejected.
+`warning`/`warn`, `info`, and `debug`. `rvw` and `rvw-server` reject invalid
+values. Direct native/C callers that pass an invalid value get a stderr warning
+and fall back to `error`.
