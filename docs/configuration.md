@@ -90,8 +90,11 @@ unique, non-blank strings with no line breaks.
 | `NITPICK` | Optional improvement |
 
 Omitted descriptions use the built-in description when one exists. Custom types
-have no built-in description. A blank or whitespace-only description suppresses
-the type in copied Markdown. An empty `types` array disables comment types.
+have no built-in description. The `Comment Types` legend lists only types used
+by at least one comment, in configured order; blank or whitespace-only
+descriptions and repeated type names are omitted. A blank description does not
+remove the `[TYPE]` tag from individual comments. An empty `types` array
+disables comment types.
 
 Set `comments.defaultType` to `null` (the default) or a name from the list, and
 use `Tab`, `Shift+Tab`, or the dropdown to change the type in the editor. Set
@@ -99,10 +102,11 @@ use `Tab`, `Shift+Tab`, or the dropdown to change the type in the editor. Set
 comment list; both default to empty strings.
 
 `comments.showTypeDescriptions` is a boolean that defaults to `true`. Set it to
-`false` to omit the `Comment Types` section. Copied Markdown starts with
-`# Reviewing <repository>: <source>`, the intro, the optional `Comment Types`
-section, the `Review comments` and `File and line comments` sections, and the
-outro.
+`false` to omit the `Comment Types` section. When present, copied Markdown
+starts with `# Reviewing <repository>: <source>`, followed by the non-empty
+intro, the optional `Comment Types` legend, the `Review comments` section when
+review comments exist, the `File and line comments` section when file or line
+comments exist, and the non-empty outro. Section headings use H2.
 
 Press `:` in Normal mode to enter an action name or alias, then press `<Enter>` to run it.
 Names are case-sensitive. Press `<Esc>` to cancel.
