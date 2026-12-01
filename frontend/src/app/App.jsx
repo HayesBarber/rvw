@@ -12,6 +12,7 @@ import {
   FilePathCopyControl,
 } from '../components/FileHeaderControls.jsx'
 import FileTreeDivider from '../components/FileTreeDivider.jsx'
+import FileTreeHeader from '../components/file-tree-header/FileTreeHeader.jsx'
 import FileTreePane from '../components/FileTreePane.jsx'
 import FileTreeReviewProgress from '../components/FileTreeReviewProgress.jsx'
 import KeymapReference from '../components/KeymapReference.jsx'
@@ -235,54 +236,15 @@ export default function App({ onRetryStartup, openPickerOnLaunch = false } = {})
         onPointerDown={() => activateSurface(ActiveSurface.FILE_TREE)}
         onFocusCapture={() => activateSurface(ActiveSurface.FILE_TREE)}
       >
-        <header className="pane-header">
-          <div className="tree-navigation-actions">
-            <button
-              className="file-history-button"
-              type="button"
-              title="Back"
-              aria-label="Back"
-              disabled={!canNavigateBack}
-              onClick={() => dispatchApplicationAction(ApplicationAction.FILE_HISTORY_BACK)}
-            >←</button>
-            <button
-              className="file-history-button"
-              type="button"
-              title="Forward"
-              aria-label="Forward"
-              disabled={!canNavigateForward}
-              onClick={() => dispatchApplicationAction(ApplicationAction.FILE_HISTORY_FORWARD)}
-            >→</button>
-            <div className="tree-mode-toggle" role="group" aria-label="File tree mode">
-              <button
-                type="button"
-                aria-pressed={workspace.treeMode === TreeMode.CHANGES}
-                onClick={() => handleTreeModeChange(TreeMode.CHANGES)}
-              >
-                Changes
-              </button>
-              <button
-                type="button"
-                aria-pressed={workspace.treeMode === TreeMode.FILES}
-                onClick={() => handleTreeModeChange(TreeMode.FILES)}
-              >
-                Files
-              </button>
-            </div>
-            <button
-              className="file-finder-button"
-              type="button"
-              aria-keyshortcuts="Meta+P Control+P"
-              title="Find file"
-              aria-label="Find file"
-              onClick={openFileFinder}
-            >
-              <svg aria-hidden="true" viewBox="0 0 16 16">
-                <path d="M6.75 1a5.75 5.75 0 1 0 3.58 10.25l3.71 3.71a.75.75 0 1 0 1.06-1.06l-3.7-3.71A5.75 5.75 0 0 0 6.75 1Zm-4.25 5.75a4.25 4.25 0 1 1 8.5 0 4.25 4.25 0 0 1-8.5 0Z" />
-              </svg>
-            </button>
-          </div>
-        </header>
+        <FileTreeHeader
+          canNavigateBack={canNavigateBack}
+          canNavigateForward={canNavigateForward}
+          treeMode={workspace.treeMode}
+          onNavigateBack={() => dispatchApplicationAction(ApplicationAction.FILE_HISTORY_BACK)}
+          onNavigateForward={() => dispatchApplicationAction(ApplicationAction.FILE_HISTORY_FORWARD)}
+          onChangeTreeMode={handleTreeModeChange}
+          onOpenFileFinder={openFileFinder}
+        />
         <div className="pane-body">
           {workspace.treeMode === TreeMode.FILES && allFilesRequest.status === RequestStatus.LOADING && (
             <p className="tree-load-status" role="status">Loading files…</p>
