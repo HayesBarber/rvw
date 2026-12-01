@@ -5,6 +5,7 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const release = b.option(bool, "release", "Sign, notarize, and package a macOS release") orelse false;
+    const web_inspector = b.option(bool, "web-inspector", "Enable WKWebView inspection in the macOS app") orelse false;
     if (release and b.graph.host.result.os.tag != .macos) {
         @panic("Release preparation requires macOS");
     }
@@ -96,6 +97,7 @@ pub fn build(b: *std.Build) void {
             .build_options = build_options,
             .release = release,
             .version = version,
+            .web_inspector = web_inspector,
         });
     }
 }
