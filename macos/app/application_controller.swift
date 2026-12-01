@@ -128,6 +128,9 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSWindowDele
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = self
+        #if RVW_WEB_INSPECTOR
+        webView.isInspectable = true
+        #endif
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],

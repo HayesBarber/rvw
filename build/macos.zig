@@ -7,6 +7,7 @@ pub const Context = struct {
     build_options: *std.Build.Step.Options,
     release: bool,
     version: []const u8,
+    web_inspector: bool,
 };
 
 const AppArtifacts = struct {
@@ -79,6 +80,10 @@ fn addAppArtifacts(context: Context) AppArtifacts {
         "-framework", "AppKit",
         "-framework", "WebKit",
     });
+    if (context.web_inspector) {
+        swift.addArg("-D");
+        swift.addArg("RVW_WEB_INSPECTOR");
+    }
     for ([_][]const u8{
         "macos/app/main.swift",
         "macos/app/launch_configuration.swift",
@@ -109,6 +114,10 @@ fn addNativeCoreTests(context: Context, library: std.Build.LazyPath) void {
     // Link the same Zig library as the app. Host tests use a simulated core and
     // cannot detect failures in child processes started from a DispatchQueue.
     const compile = b.addSystemCommand(&.{ "xcrun", "swiftc", "-I", "include", "-framework", "WebKit" });
+    if (context.web_inspector) {
+        compile.addArg("-D");
+        compile.addArg("RVW_WEB_INSPECTOR");
+    }
     for ([_][]const u8{
         "macos/app/launch_configuration.swift",
         "macos/bridge/native_host.swift",
@@ -129,6 +138,10 @@ fn addNativeCoreTests(context: Context, library: std.Build.LazyPath) void {
 fn addSwiftTests(context: Context) void {
     const b = context.b;
     const swift_tests = b.addSystemCommand(&.{ "xcrun", "swiftc" });
+    if (context.web_inspector) {
+        swift_tests.addArg("-D");
+        swift_tests.addArg("RVW_WEB_INSPECTOR");
+    }
     for ([_][]const u8{
         "macos/app/launch_configuration.swift",
         "macos/bridge/native_host.swift",

@@ -28,6 +28,11 @@ zig build
 `npm ci` installs the frontend dependencies. `zig build` uses them to build
 the frontend and puts it in `zig-out/Rvw.app`.
 
+To enable WebKit inspection for the macOS app, build with
+`zig build -Dweb-inspector=true`. This option is off by default, including
+release builds. Enable **Show features for web developers** in Safari's
+Advanced settings, then inspect Rvw from Safari's **Develop** menu.
+
 The build puts the CLI at `zig-out/Rvw.app/Contents/MacOS/rvw-cli`.
 
 ## Development commands
