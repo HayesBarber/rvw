@@ -28,6 +28,13 @@ enum ApplicationMenu {
         editMenuItem.submenu = editMenu
         mainMenu.addItem(editMenuItem)
 
+        // AppKit fills this menu with the open-window list automatically.
+        let windowMenuItem = NSMenuItem()
+        let windowMenu = NSMenu(title: "Window")
+        windowMenuItem.submenu = windowMenu
+        mainMenu.addItem(windowMenuItem)
+        application.windowsMenu = windowMenu
+
         application.mainMenu = mainMenu
     }
 }
