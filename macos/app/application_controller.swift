@@ -143,7 +143,11 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSWindowDele
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.delegate = self
-        window.center()
+        if let visibleFrame = NSScreen.main?.visibleFrame {
+            window.setFrame(visibleFrame, display: true)
+        } else {
+            window.center()
+        }
         window.makeKeyAndOrderFront(nil)
 
         return ReviewWindowSession(
