@@ -10,6 +10,7 @@ import {
 } from '../actions/application-dispatch.js'
 import { openCodebaseSearch, openCodebaseSearchAll } from '../actions/codebase-search-actions.js'
 import { openReviewSourcePicker } from '../actions/review-source-picker-actions.js'
+import { attachHistoryNavigationCapture } from '../actions/history-navigation.js'
 import { createCurrentFileLineNavigation } from '../actions/line-navigation.js'
 import { createOverlayActionRegistry } from '../actions/overlay-actions.js'
 import { closeApplication } from '../review/api.js'
@@ -182,6 +183,14 @@ export function useApplicationActions({
       return dispatchApplicationAction(command.args.actions, command.count)
     })
   }, [dispatchApplicationAction, vimController])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined
+    return attachHistoryNavigationCapture({
+      target: window,
+      dispatch: dispatchApplicationAction,
+    })
+  }, [dispatchApplicationAction])
 
   return {
     overlayOpen,

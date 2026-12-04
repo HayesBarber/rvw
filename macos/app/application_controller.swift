@@ -58,6 +58,7 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSWindowDele
 {
     private let launchConfiguration: LaunchConfiguration
     private var session: ReviewWindowSession?
+    private var mouseNavigationMonitor: MouseNavigationMonitor?
 
     init(launchConfiguration: LaunchConfiguration) {
         self.launchConfiguration = launchConfiguration
@@ -67,6 +68,10 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSWindowDele
     func applicationDidFinishLaunching(_ notification: Notification) {
         do {
             session = try makeWindowSession()
+            mouseNavigationMonitor = MouseNavigationMonitor { [weak self] direction in
+                self?.navigateHistory(direction)
+            }
+            mouseNavigationMonitor?.start()
             session?.webView.load(
                 URLRequest(url: URL(string: "app://bundle/index.html")!)
             )
@@ -78,6 +83,8 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSWindowDele
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        mouseNavigationMonitor?.stop()
+        mouseNavigationMonitor = nil
         session?.invalidate()
         session = nil
     }
@@ -100,6 +107,24 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSWindowDele
         case .rejected:
             decisionHandler(.cancel)
         }
+    }
+
+    private func navigateHistory(_ direction: HistoryNavigationDirection) {
+        let buttonNumber = direction == .back ? 3 : 4
+        // WebKit does not deliver side-button or swipe navigation to page
+        // content. Re-emit it as a DOM event for the frontend listener.
+        // The completion handler ignores the result and any error; a click
+        // before the page finishes loading is harmless.
+        session?.webView.evaluateJavaScript(
+            """
+            window.dispatchEvent(new MouseEvent('mouseup', {
+              button: \(buttonNumber),
+              buttons: 0,
+              bubbles: true,
+              cancelable: true
+            }))
+            """
+        ) { _, _ in }
     }
 
     private func makeWindowSession() throws -> ReviewWindowSession {
