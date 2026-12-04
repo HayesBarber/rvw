@@ -30,6 +30,7 @@ struct NativeHostTests {
         testLaunchConfiguration()
         testBundledAssets()
         testNavigationPolicy()
+        testMouseNavigation()
         testNativeHost()
         testNativeRequestRouter()
         testWindowLifecycle()

@@ -126,8 +126,23 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSWindowDele
         configuration.userContentController = userContentController
         configuration.setURLSchemeHandler(assets, forURLScheme: BundledAssets.scheme)
 
-        let webView = WKWebView(frame: .zero, configuration: configuration)
+        let webView = RvwWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = self
+        webView.onHistoryNavigation = { [weak webView] direction in
+            let button = direction == .back ? 3 : 4
+            // WebKit does not deliver side-button mouse events to page content.
+            // Re-emit the release as a DOM event for the frontend listener.
+            webView?.evaluateJavaScript(
+                """
+                window.dispatchEvent(new MouseEvent('mouseup', {
+                  button: \(button),
+                  buttons: 0,
+                  bubbles: true,
+                  cancelable: true
+                }))
+                """
+            ) { _, _ in }
+        }
         #if RVW_WEB_INSPECTOR
         webView.isInspectable = true
         #endif
