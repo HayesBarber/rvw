@@ -95,7 +95,7 @@ fn addAppArtifacts(context: Context) AppArtifacts {
         "macos/web/asset_handler.swift",
         "macos/web/navigation_policy.swift",
         "macos/web/mouse_navigation.swift",
-        "macos/web/rvw_web_view.swift",
+        "macos/web/mouse_navigation_monitor.swift",
         "macos/app/window_lifecycle.swift",
         "macos/app/application_controller.swift",
     }) |source| swift.addFileArg(b.path(source));

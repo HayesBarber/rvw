@@ -57,8 +57,9 @@ A decimal count before a supported command repeats or scales that command. For e
 
 Press `?` to show/search the current bindings.
 
-In the macOS app, mouse buttons 3 and 4 (typically the back and forward thumb
-buttons) trigger `file.history.back` and `file.history.forward`.
+In the macOS app, the mouse back and forward thumb buttons trigger
+`file.history.back` and `file.history.forward`. This includes mice such as the
+Logitech MX Master that send those buttons as swipe gestures.
 
 For range comments, use `diff.visual_line` to select lines, then `comments.add` to add a comment.
 
