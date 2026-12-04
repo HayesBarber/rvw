@@ -2,9 +2,12 @@ import AppKit
 
 /// Mouse back/forward buttons do not reach WKWebView as DOM events. Depending
 /// on the mouse and driver they arrive as regular mouse buttons, swipe
-/// gestures (for example Logitech side buttons), or system-defined aux-button
-/// events, so monitor every path at the application boundary.
+/// gestures, or system-defined aux-button events, so monitor every path at the
+/// application boundary.
 final class MouseNavigationMonitor {
+    /// `NX_SUBTYPE_AUX_MOUSE_BUTTONS`; AppKit does not expose a Swift name.
+    private static let auxiliaryMouseButtonSubtype: Int16 = 7
+
     private let onNavigate: (HistoryNavigationDirection) -> Void
     private var monitor: Any?
     private var cooldown = MouseNavigationCooldown()
@@ -48,6 +51,8 @@ final class MouseNavigationMonitor {
             navigate(direction, at: event.timestamp)
             return nil
         case .swipe:
+            // A swipe arrives as a began/changed/ended sequence. Navigate at
+            // most once per gesture and reset when the gesture ends.
             let direction = MouseNavigation.direction(forSwipeDeltaX: event.deltaX)
             if event.phase.isEmpty {
                 guard let direction else { return event }
@@ -66,7 +71,9 @@ final class MouseNavigationMonitor {
             }
             return direction == nil ? event : nil
         case .systemDefined:
-            guard event.subtype.rawValue == 7,
+            // Aux mouse buttons encode the button in `data1`; `data2` is
+            // non-zero only on the press.
+            guard event.subtype.rawValue == Self.auxiliaryMouseButtonSubtype,
                 let direction = MouseNavigation.direction(forSystemDefinedData1: event.data1)
             else {
                 return event

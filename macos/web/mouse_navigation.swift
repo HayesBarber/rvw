@@ -22,7 +22,8 @@ enum MouseNavigation {
         return nil
     }
 
-    /// Some mice deliver side buttons as NX_SUBTYPE_AUX_MOUSE_BUTTONS events.
+    /// System-defined events encode the button number as a bit in `data1`
+    /// (`1 << buttonNumber`), so bits 3 and 4 identify back and forward.
     static func direction(forSystemDefinedData1 data1: Int) -> HistoryNavigationDirection? {
         if data1 & (1 << 3) != 0 { return .back }
         if data1 & (1 << 4) != 0 { return .forward }
