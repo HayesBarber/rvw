@@ -28,9 +28,15 @@ enum ApplicationMenu {
         editMenuItem.submenu = editMenu
         mainMenu.addItem(editMenuItem)
 
-        // AppKit fills this menu with the open-window list automatically.
         let windowMenuItem = NSMenuItem()
         let windowMenu = NSMenu(title: "Window")
+        windowMenu.addItem(
+            withTitle: "Minimize",
+            action: #selector(NSWindow.performMiniaturize(_:)),
+            keyEquivalent: "m"
+        )
+        windowMenu.addItem(.separator())
+        // AppKit fills this menu with the open-window list automatically.
         windowMenuItem.submenu = windowMenu
         mainMenu.addItem(windowMenuItem)
         application.windowsMenu = windowMenu
