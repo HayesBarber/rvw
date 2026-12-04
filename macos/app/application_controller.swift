@@ -142,6 +142,7 @@ final class ApplicationController: NSObject, NSApplicationDelegate, NSWindowDele
         window.contentView = webView
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
+        hideWindowTrafficLights(window)
         window.delegate = self
         if let visibleFrame = NSScreen.main?.visibleFrame {
             window.setFrame(visibleFrame, display: true)

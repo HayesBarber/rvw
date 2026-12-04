@@ -35,7 +35,8 @@ function renderHeader(overrides = {}) {
 
 test('renders the pane header with navigation, mode, and find controls', () => {
   const html = renderHeader()
-  assert.match(html, /^<header class="pane-header"><div class="tree-navigation-actions">/)
+  assert.match(html, /^<header class="pane-header"><div class="tree-history-actions">/)
+  assert.match(html, /<\/div><div class="tree-navigation-actions">/)
   assert.match(html, /title="Back" aria-label="Back"/)
   assert.match(html, /title="Forward" aria-label="Forward"/)
   assert.match(html, /<div class="tree-mode-toggle" role="group" aria-label="File tree mode">/)
