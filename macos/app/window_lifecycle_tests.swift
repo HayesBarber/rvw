@@ -16,3 +16,25 @@ func testWindowLifecycle() {
         "the application session should retain its window after it closes"
     )
 }
+
+func testWindowTrafficLightsAreHidden() {
+    let window = NSWindow(
+        contentRect: .zero,
+        styleMask: [.titled, .closable, .miniaturizable, .resizable],
+        backing: .buffered,
+        defer: false
+    )
+
+    hideWindowTrafficLights(window)
+
+    for buttonType in [
+        NSWindow.ButtonType.closeButton,
+        .miniaturizeButton,
+        .zoomButton,
+    ] {
+        expect(
+            window.standardWindowButton(buttonType)?.isHidden == true,
+            "the application window should hide its traffic light buttons"
+        )
+    }
+}

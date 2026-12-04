@@ -13,13 +13,15 @@ export default function FileTreeHeader({
 }) {
   return (
     <header className="pane-header">
-      <div className="tree-navigation-actions">
+      <div className="tree-history-actions">
         <FileHistoryButtons
           canNavigateBack={canNavigateBack}
           canNavigateForward={canNavigateForward}
           onNavigateBack={onNavigateBack}
           onNavigateForward={onNavigateForward}
         />
+      </div>
+      <div className="tree-navigation-actions">
         <TreeModeToggle mode={treeMode} onChange={onChangeTreeMode} />
         <FindFileButton onClick={onOpenFileFinder} />
       </div>

@@ -211,10 +211,6 @@ textarea {
   user-select: none !important;
 }
 
-.tree-pane > .pane-header {
-  padding-left: 76px;
-}
-
 .tree-review-progress {
   display: flex;
   flex: 0 0 auto;
@@ -234,12 +230,11 @@ textarea {
   accent-color: #63d488;
 }
 
+.tree-history-actions,
 .tree-navigation-actions {
   display: flex;
-  width: 100%;
-  min-width: 0;
+  flex: 0 0 auto;
   align-items: center;
-  justify-content: flex-end;
   gap: 6px;
 }
 
