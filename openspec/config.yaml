@@ -2,3 +2,50 @@ schema: spec-driven
 
 context: |
   Use the ASD-STE100 technical writing standard.
+  Maintainers can start work and open PRs without an issue.
+  For external contributors, follow the issue requirement in CONTRIBUTING.md.
+  PRs use squash merge. Use intermediate commits for review during implementation.
+  The user can review the latest commit with `rvw -l` or the full change with `rvw -r <base>..HEAD`.
+  Keep the plan and implementation on one feature branch unless the user requests a separate planning PR.
+
+rules:
+  tasks:
+    - Plan small, reviewable commits. End each implementation task with verification and a commit.
+    - Include the task checkbox update in its commit. Record integration check results in the next applicable commit.
+    - Keep PR creation and archiving as workflow follow-up steps outside the tracked implementation tasks.
+
+operations:
+  apply:
+    guidance:
+      - Use a feature branch. Create a codex/ branch before the first commit if the current branch is the default branch.
+      - Follow the commit plan. Commit each implementation task after its checks pass, with its checkbox update.
+      - Commit only files that belong to the change. Preserve unrelated user edits.
+      - Report each commit hash, its purpose, and its checks so the user can review with rvw -l. Continue unless the user requests a review pause.
+  archive:
+    guidance:
+      - Keep the archive and any main spec updates on the change branch so they can be reviewed in the same PR.
+
+lifecycle:
+  actions:
+    open-draft-pr:
+      title: Create or update the draft PR
+      instructions: |
+        After implementation and required checks pass, commit any remaining planning files and check results that belong to this change.
+        Push the feature branch and create a draft PR, or update its existing PR.
+        Describe the resulting behavior and validation. Link the issue when one exists; do not require an issue for maintainer work.
+        Include the change's planning files in the PR. Report the PR URL and commit hashes.
+        Stop before merging.
+    publish-archive:
+      title: Commit the archive and update the PR
+      instructions: |
+        Commit the archive move and any main spec updates that belong to this change.
+        If this branch has an open PR, push the archive commit and update the PR description to reflect the final change.
+        Otherwise, report the archive commit and that PR creation remains.
+        Stop before merging.
+  triggers:
+    - on: change.apply.completed
+      action: open-draft-pr
+      mode: auto
+    - on: change.archive.completed
+      action: publish-archive
+      mode: auto
