@@ -2,3 +2,44 @@ schema: spec-driven
 
 context: |
   Use the ASD-STE100 technical writing standard.
+
+rules:
+  tasks:
+    - Plan small, reviewable commits.
+    - End each implementation task with verification and a commit.
+    - Include the task checkbox update in its commit.
+
+operations:
+  apply:
+    guidance:
+      - Use a feature branch. Create a branch before the first commit if the current branch is the default branch.
+      - Commit only files that belong to the change. Preserve unrelated user edits.
+      - Report each commit hash, its purpose, and its checks so the user can review with rvw -l. Continue unless the user requests review pauses.
+  archive:
+    guidance:
+      - Keep the archive and any main spec updates on the change branch so they can be reviewed in the same PR.
+
+lifecycle:
+  actions:
+    open-draft-pr:
+      title: Create or update the draft PR
+      instructions: |
+        After implementation and required checks pass, commit any remaining planning files and check results that belong to this change.
+        Push the feature branch and create a draft PR, or update its existing PR.
+        Describe the resulting behavior and validation. Link the issue when one exists.
+        Include the change's planning files in the PR. Report the PR URL and commit hashes.
+        Stop before merging.
+    publish-archive:
+      title: Commit the archive and update the PR
+      instructions: |
+        Commit the archive move and any main spec updates that belong to this change.
+        If this branch has an open PR, push the archive commit and update the PR description to reflect the final change.
+        Otherwise, report the archive commit and that PR creation remains.
+        Stop before merging.
+  triggers:
+    - on: change.apply.completed
+      action: open-draft-pr
+      mode: auto
+    - on: change.archive.completed
+      action: publish-archive
+      mode: auto
