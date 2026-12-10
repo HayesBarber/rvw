@@ -152,7 +152,7 @@ fn writeComment(writer: *std.Io.Writer, comment: model.Comment) !void {
         .review => {},
         .file => |target| try writer.writeAll(target.path),
         .line => |target| {
-            try writer.print("{s}:{d}", .{ target.path, target.startLine });
+            try writer.print("{s}:{s}:{d}", .{ target.path, @tagName(target.side), target.startLine });
             if (target.endLine != target.startLine) {
                 try writer.print("-{d}", .{target.endLine});
             }
@@ -265,9 +265,51 @@ test "typed and untyped comments retain location and body formatting" {
     const markdown = try serialize(std.testing.allocator, &comments, "", "", null, &.{ "src/auth.zig", "README.md" }, &.{});
     defer std.testing.allocator.free(markdown);
     try std.testing.expectEqualStrings(
-        "## File and line comments\n\n- src/auth.zig:42 - [ISSUE] Handle expiry\n- src/auth.zig:58-61 - [A\\[B\\]\\\\C] Safe\n- README.md - Plain\n",
+        "## File and line comments\n\n- src/auth.zig:new:42 - [ISSUE] Handle expiry\n- src/auth.zig:new:58-61 - [A\\[B\\]\\\\C] Safe\n- README.md - Plain\n",
         markdown,
     );
+}
+
+test "line locations include both sides for single lines and ranges with optional types" {
+    const cases = [_]struct { target: model.CommentTarget, expected: []const u8 }{
+        .{ .target = .{ .line = .{ .path = "a.zig", .side = .old, .startLine = 8, .endLine = 8 } }, .expected = "a.zig:old:8" },
+        .{ .target = .{ .line = .{ .path = "a.zig", .side = .new, .startLine = 8, .endLine = 8 } }, .expected = "a.zig:new:8" },
+        .{ .target = .{ .line = .{ .path = "a.zig", .side = .old, .startLine = 10, .endLine = 12 } }, .expected = "a.zig:old:10-12" },
+        .{ .target = .{ .line = .{ .path = "a.zig", .side = .new, .startLine = 10, .endLine = 12 } }, .expected = "a.zig:new:10-12" },
+    };
+    const types = [_]?[]const u8{ null, "A[B]\\C" };
+    for (cases) |case| {
+        for (types) |comment_type| {
+            const comments = [_]model.Comment{.{
+                .id = "line",
+                .target = case.target,
+                .commentType = comment_type,
+                .body = "First\nSecond",
+            }};
+            const markdown = try serialize(std.testing.allocator, &comments, "", "", null, &.{"a.zig"}, &.{});
+            defer std.testing.allocator.free(markdown);
+            const expected = try std.fmt.allocPrint(std.testing.allocator, "## File and line comments\n\n- {s} - {s}First\n  Second\n", .{
+                case.expected,
+                if (comment_type != null) "[A\\[B\\]\\\\C] " else "",
+            });
+            defer std.testing.allocator.free(expected);
+            try std.testing.expectEqualStrings(expected, markdown);
+        }
+    }
+}
+
+test "unchanged lines and files outside the changeset retain stored sides and order" {
+    const comments = [_]model.Comment{
+        .{ .id = "new", .body = "New context", .target = .{ .line = .{ .path = "a.zig", .side = .new, .startLine = 8, .endLine = 8 } } },
+        .{ .id = "outside", .body = "Outside changeset", .target = .{ .line = .{ .path = "README.md", .side = .new, .startLine = 6, .endLine = 6 } } },
+        .{ .id = "old", .body = "Old context", .target = .{ .line = .{ .path = "a.zig", .side = .old, .startLine = 8, .endLine = 8 } } },
+    };
+    const expected = "## File and line comments\n\n- a.zig:old:8 - Old context\n- a.zig:new:8 - New context\n- README.md:new:6 - Outside changeset\n";
+    for (0..2) |_| {
+        const markdown = try serialize(std.testing.allocator, &comments, "", "", null, &.{"a.zig"}, &.{});
+        defer std.testing.allocator.free(markdown);
+        try std.testing.expectEqualStrings(expected, markdown);
+    }
 }
 
 test "intro and outro surround sorted comments with one blank line" {
@@ -317,7 +359,7 @@ test "review comments precede mixed locations and retain configured text and typ
     }, &.{"a.txt"}, &.{});
     defer std.testing.allocator.free(markdown);
     try std.testing.expectEqualStrings(
-        "# Reviewing rvw: PR #233\n\nIntro\n\n## Review comments\n\n- Summary\n  Next step\n- [CUSTOM] Design question\n\n## File and line comments\n\n- a.txt - File note\n- a.txt:2-4 - Line note\n\nOutro\n",
+        "# Reviewing rvw: PR #233\n\nIntro\n\n## Review comments\n\n- Summary\n  Next step\n- [CUSTOM] Design question\n\n## File and line comments\n\n- a.txt - File note\n- a.txt:old:2-4 - Line note\n\nOutro\n",
         markdown,
     );
 }
@@ -378,7 +420,7 @@ test "markdown export follows review creation order and file tree order" {
     );
     defer std.testing.allocator.free(markdown);
     try std.testing.expectEqualStrings(
-        "## Review comments\n\n- Z review\n- A review\n\n## File and line comments\n\n- src/a-first.js:3 - Line note\n- README.md - Root note\n",
+        "## Review comments\n\n- Z review\n- A review\n\n## File and line comments\n\n- src/a-first.js:new:3 - Line note\n- README.md - Root note\n",
         markdown,
     );
 }
