@@ -1075,7 +1075,7 @@ test "core copies comments with configured text and type descriptions" {
     defer std.testing.allocator.free(default_copy);
     try std.testing.expectEqual(@as(usize, 2), result.commentCount);
     try std.testing.expectEqualStrings(
-        "# Reviewing rvw: aaaaaaa..bbbbbbb\n\nReview first\nThen fix\n\n## Comment Types\n\n- [ISSUE] - Must fix\n\n## Review comments\n\n- [CUSTOM] Summary\n\n## File and line comments\n\n- src/auth.zig:42 - [ISSUE] Handle expiry\n\nSummarize\n",
+        "# Reviewing rvw: aaaaaaa..bbbbbbb\n\nReview first\nThen fix\n\n## Comment Types\n\n- [ISSUE] - Must fix\n\n## Review comments\n\n- [CUSTOM] Summary\n\n## File and line comments\n\n- src/auth.zig:new:42 - [ISSUE] Handle expiry\n\nSummarize\n",
         default_copy,
     );
 
@@ -1088,7 +1088,7 @@ test "core copies comments with configured text and type descriptions" {
     dependencies.copied = null;
     defer std.testing.allocator.free(configured_copy);
     try std.testing.expectEqualStrings(
-        "# Reviewing rvw: aaaaaaa..bbbbbbb\n\nReview first\nThen fix\n\n## Comment Types\n\n- [CUSTOM] - Ask nicely\n\n## Review comments\n\n- [CUSTOM] Summary\n\n## File and line comments\n\n- src/auth.zig:42 - [ISSUE] Handle expiry\n\nSummarize\n",
+        "# Reviewing rvw: aaaaaaa..bbbbbbb\n\nReview first\nThen fix\n\n## Comment Types\n\n- [CUSTOM] - Ask nicely\n\n## Review comments\n\n- [CUSTOM] Summary\n\n## File and line comments\n\n- src/auth.zig:new:42 - [ISSUE] Handle expiry\n\nSummarize\n",
         configured_copy,
     );
 
@@ -1101,7 +1101,7 @@ test "core copies comments with configured text and type descriptions" {
     dependencies.copied = null;
     defer std.testing.allocator.free(disabled_copy);
     try std.testing.expectEqualStrings(
-        "# Reviewing rvw: aaaaaaa..bbbbbbb\n\nReview first\nThen fix\n\n## Review comments\n\n- [CUSTOM] Summary\n\n## File and line comments\n\n- src/auth.zig:42 - [ISSUE] Handle expiry\n\nSummarize\n",
+        "# Reviewing rvw: aaaaaaa..bbbbbbb\n\nReview first\nThen fix\n\n## Review comments\n\n- [CUSTOM] Summary\n\n## File and line comments\n\n- src/auth.zig:new:42 - [ISSUE] Handle expiry\n\nSummarize\n",
         disabled_copy,
     );
 }
