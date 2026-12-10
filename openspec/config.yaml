@@ -30,11 +30,12 @@ lifecycle:
         Include the change's planning files in the PR. Report the PR URL and commit hashes.
         Stop before merging.
     publish-archive:
-      title: Commit the archive and update the PR
+      title: Commit the archive and mark the PR ready
       instructions: |
         Commit the archive move and any main spec updates that belong to this change.
+        If this branch has no open PR, report the archive commit and that PR creation remains.
         If this branch has an open PR, push the archive commit and update the PR description to reflect the final change.
-        Otherwise, report the archive commit and that PR creation remains.
+        Mark that open PR ready for review if it is a draft. Leave an already ready PR ready.
         Stop before merging.
   triggers:
     - on: change.apply.completed
