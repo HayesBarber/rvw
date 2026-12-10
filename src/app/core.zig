@@ -1068,14 +1068,18 @@ test "core copies comments with configured text and type descriptions" {
         .comment_type = "ISSUE",
         .target = .{ .line = .{ .path = "src/auth.zig", .side = .new, .startLine = 42, .endLine = 42 } },
     } });
+    _ = try core.dispatch(.{ .create_comment = .{
+        .body = "Check old logic",
+        .target = .{ .line = .{ .path = "src/auth.zig", .side = .old, .startLine = 40, .endLine = 41 } },
+    } });
     _ = try core.dispatch(.{ .create_comment = .{ .body = "Summary", .comment_type = "CUSTOM", .target = .review } });
     const result = (try core.dispatch(.{ .copy_comments_as_markdown = .{ .file_order = &.{"src/auth.zig"} } })).copy_comments_result;
     const default_copy = dependencies.copied.?;
     dependencies.copied = null;
     defer std.testing.allocator.free(default_copy);
-    try std.testing.expectEqual(@as(usize, 2), result.commentCount);
+    try std.testing.expectEqual(@as(usize, 3), result.commentCount);
     try std.testing.expectEqualStrings(
-        "# Reviewing rvw: aaaaaaa..bbbbbbb\n\nReview first\nThen fix\n\n## Comment Types\n\n- [ISSUE] - Must fix\n\n## Review comments\n\n- [CUSTOM] Summary\n\n## File and line comments\n\n- src/auth.zig:new:42 - [ISSUE] Handle expiry\n\nSummarize\n",
+        "# Reviewing rvw: aaaaaaa..bbbbbbb\n\nReview first\nThen fix\n\n## Comment Types\n\n- [ISSUE] - Must fix\n\n## Review comments\n\n- [CUSTOM] Summary\n\n## File and line comments\n\n- src/auth.zig:old:40-41 - Check old logic\n- src/auth.zig:new:42 - [ISSUE] Handle expiry\n\nSummarize\n",
         default_copy,
     );
 
@@ -1088,7 +1092,7 @@ test "core copies comments with configured text and type descriptions" {
     dependencies.copied = null;
     defer std.testing.allocator.free(configured_copy);
     try std.testing.expectEqualStrings(
-        "# Reviewing rvw: aaaaaaa..bbbbbbb\n\nReview first\nThen fix\n\n## Comment Types\n\n- [CUSTOM] - Ask nicely\n\n## Review comments\n\n- [CUSTOM] Summary\n\n## File and line comments\n\n- src/auth.zig:new:42 - [ISSUE] Handle expiry\n\nSummarize\n",
+        "# Reviewing rvw: aaaaaaa..bbbbbbb\n\nReview first\nThen fix\n\n## Comment Types\n\n- [CUSTOM] - Ask nicely\n\n## Review comments\n\n- [CUSTOM] Summary\n\n## File and line comments\n\n- src/auth.zig:old:40-41 - Check old logic\n- src/auth.zig:new:42 - [ISSUE] Handle expiry\n\nSummarize\n",
         configured_copy,
     );
 
@@ -1101,7 +1105,7 @@ test "core copies comments with configured text and type descriptions" {
     dependencies.copied = null;
     defer std.testing.allocator.free(disabled_copy);
     try std.testing.expectEqualStrings(
-        "# Reviewing rvw: aaaaaaa..bbbbbbb\n\nReview first\nThen fix\n\n## Review comments\n\n- [CUSTOM] Summary\n\n## File and line comments\n\n- src/auth.zig:new:42 - [ISSUE] Handle expiry\n\nSummarize\n",
+        "# Reviewing rvw: aaaaaaa..bbbbbbb\n\nReview first\nThen fix\n\n## Review comments\n\n- [CUSTOM] Summary\n\n## File and line comments\n\n- src/auth.zig:old:40-41 - Check old logic\n- src/auth.zig:new:42 - [ISSUE] Handle expiry\n\nSummarize\n",
         disabled_copy,
     );
 }

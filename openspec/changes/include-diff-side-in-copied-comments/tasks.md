@@ -6,4 +6,4 @@
 
 ## 2. Verify both sides through the clipboard command
 
-- [ ] 2.1 Extend the existing core clipboard test in `src/app/core.zig` with an old side range alongside its new side single line. Check both labels in the exact copied text for the default, configured, and disabled type description cases. Retain the comment count and no-comment error checks. Verify with `zig fmt --check src/app/core.zig` and `zig build test`. Mark this checkbox complete and commit the test change and checkbox update together.
+- [x] 2.1 Extend the existing core clipboard test in `src/app/core.zig` with an old side range alongside its new side single line. Check both labels in the exact copied text for the default, configured, and disabled type description cases. Retain the comment count and no-comment error checks. Verify with `zig fmt --check src/app/core.zig` and `zig build test`. Mark this checkbox complete and commit the test change and checkbox update together.
