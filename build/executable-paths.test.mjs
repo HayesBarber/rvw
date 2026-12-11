@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { constants } from 'node:fs'
-import { access, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
@@ -119,9 +119,9 @@ async function startServer(t, fixture, env = fixture.env, directory = fixture.re
   assert.fail('server did not become ready: ' + output)
 }
 
-function runFailure(executable, args, env) {
+function runFailure(executable, args, env, cwd) {
   try {
-    execFileSync(executable, args, { env, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'] })
+    execFileSync(executable, args, { env, cwd, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'] })
     assert.fail('the operation must fail')
   } catch (error) {
     assert.ok(error.status > 0, 'expected an exit failure, received ' + error)
@@ -245,6 +245,7 @@ test('startup reports missing and non-executable configured Git without using PA
     await f.configure({ executables: { git: executable } })
     for (const [binary, args] of [
       [serverExecutable, ['serve', '--directory', f.repository]],
+      [cliExecutable, [f.repository]],
       [cliExecutable, [f.repository, '--last-commit']],
       [cliExecutable, [f.repository, '--pr', '42']],
     ]) {
@@ -253,22 +254,41 @@ test('startup reports missing and non-executable configured Git without using PA
   }
 })
 
+test('CLI reports why the input directory cannot open a review', async (t) => {
+  const f = await fixture(t)
+  for (const [input, message] of [
+    ['missing', /repository path does not exist/],
+    ['tracked.txt', /repository path is not a directory/],
+    ['.git', /path is outside a Git worktree/],
+  ]) {
+    const stderr = runFailure(cliExecutable, [path.join(f.repository, input)], f.env)
+    assert.match(stderr, message)
+    assert.doesNotMatch(stderr, /unable to launch/)
+  }
+})
+
 test('CLI resolves both last-commit revisions and PR refs with the selected Git path', async (t) => {
   const f = await fixture(t)
+  const root = await realpath(f.repository)
+  const nested = path.join(root, 'nested')
+  await mkdir(nested)
   // Fail before launch to avoid opening a native application or using a real remote.
   const record = '#!/bin/sh\nprintf \'%s\\n\' "$*" >> ' + quote(f.executables.git + '.calls') + '\n'
   const delegate = 'exec ' + quote(git) + ' "$@"\n'
   await writeFile(f.executables.git, record + 'case "$*" in *\'^1\'*) exit 7;; esac\n' + delegate)
   const env = { ...f.env, PATH: '/rvw-no-tools' }
-  assert.match(runFailure(cliExecutable, [f.repository, '--last-commit'], env), /cannot resolve the first parent/)
+  assert.match(runFailure(cliExecutable, ['--last-commit'], env, nested), /cannot resolve the first parent/)
   let calls = await readFile(f.executables.git + '.calls', 'utf8')
-  assert.match(calls, /HEAD\^\{commit\}/)
-  assert.match(calls, /\^1/)
+  assert.ok(calls.startsWith('-C ' + nested + ' rev-parse --show-toplevel\n'))
+  assert.ok(calls.includes('-C ' + root + ' rev-parse --verify --end-of-options HEAD^{commit}\n'))
+  assert.ok(calls.split('\n').some((line) => line.startsWith('-C ' + root + ' rev-parse') && line.endsWith('^1')))
+  await writeFile(f.executables.git + '.calls', '')
   await writeFile(f.executables.git, record + 'case "$*" in *\'fetch --atomic\'*) exit 7;; esac\n' + delegate)
-  assert.match(runFailure(cliExecutable, [f.repository, '--pr', '42'], env), /unable to fetch PR head and merge refs/)
+  assert.match(runFailure(cliExecutable, [nested, '--pr', '42'], env), /unable to fetch PR head and merge refs/)
   calls = await readFile(f.executables.git + '.calls', 'utf8')
-  assert.match(calls, /remote get-url origin/)
-  assert.match(calls, /fetch --atomic origin/)
+  assert.ok(calls.startsWith('-C ' + nested + ' rev-parse --show-toplevel\n'))
+  assert.ok(calls.includes('-C ' + root + ' remote get-url origin\n'))
+  assert.ok(calls.includes('-C ' + root + ' fetch --atomic origin '))
 })
 
 test('HTTP duplicate reloads replace once and failed construction retains the current review', async (t) => {

@@ -10,4 +10,4 @@
 
 ## 3. CLI launch
 
-- [ ] 3.1 Resolve the worktree before the CLI resolves a source or launches the app. Use the selected root for launch, last-commit resolution, and pull request commands. Update the README usage text. Extend CLI tests to check the launch arguments for a nested current directory and an explicit nested path, with working tree and commit range sources. Check last-commit and pull request commands with the configured Git fixture. Check startup diagnostics for all four input errors in the spec. Run `zig build test` and commit the changes with this checkbox update.
+- [x] 3.1 Resolve the worktree before the CLI resolves a source or launches the app. Use the selected root for launch, last-commit resolution, and pull request commands. Update the README usage text. Extend CLI tests to check the launch arguments for a nested current directory and an explicit nested path, with working tree and commit range sources. Check last-commit and pull request commands with the configured Git fixture. Check startup diagnostics for all four input errors in the spec. Run `zig build test` and commit the changes with this checkbox update.
