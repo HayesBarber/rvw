@@ -6,7 +6,7 @@
 
 ## 2. App session creation and reload
 
-- [ ] 2.1 Discover the root before session source resolution. On session reload, validate the saved root before starting source operations. Extend the session and HTTP tests to check root-relative search and repository operations from nested input, and pull request commands at the selected root. Verify that reload succeeds after removal of the original input directory. Remove or invalidate the nested worktree's Git metadata and verify that reload reports an error, keeps the active session, and does not fetch from the parent repository. Run `zig build test` and commit the changes with this checkbox update.
+- [x] 2.1 Discover the root before session source resolution. On session reload, validate the saved root before starting source operations. Extend the session and HTTP tests to check root-relative search and repository operations from nested input, and pull request commands at the selected root. Verify that reload succeeds after removal of the original input directory. Remove or invalidate the nested worktree's Git metadata and verify that reload reports an error, keeps the active session, and does not fetch from the parent repository. Run `zig build test` and commit the changes with this checkbox update.
 
 ## 3. CLI launch
 

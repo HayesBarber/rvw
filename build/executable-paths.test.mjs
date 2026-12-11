@@ -82,10 +82,10 @@ async function unusedPort() {
   return port
 }
 
-async function startServer(t, fixture, env = fixture.env) {
+async function startServer(t, fixture, env = fixture.env, directory = fixture.repository) {
   const port = await unusedPort()
   const child = spawn(serverExecutable, [
-    'serve', '--directory', fixture.repository, '--port', String(port),
+    'serve', '--directory', directory, '--port', String(port),
   ], { env, stdio: ['ignore', 'ignore', 'pipe'] })
   let output = ''
   child.stderr.on('data', (chunk) => { output += chunk })
@@ -157,7 +157,9 @@ test('CLI interactive errors return status 2 and usage before configuration or G
 
 test('configured paths with spaces support HTTP startup, runtime operations, and failures without fallback', async (t) => {
   const f = await fixture(t)
-  const request = await startServer(t, f, { ...f.env, PATH: f.bin })
+  const input = path.join(f.repository, 'nested', 'input')
+  await mkdir(input, { recursive: true })
+  const request = await startServer(t, f, { ...f.env, PATH: f.bin }, input)
   const configuration = await request('configuration')
   assert.equal(configuration.body.diagnostic, null)
   assert.deepEqual(configuration.body.configuration.executables, f.executables)
@@ -171,6 +173,7 @@ test('configured paths with spaces support HTTP startup, runtime operations, and
     assert.ok(search.body.matches.some((match) => match.path === 'tracked.txt'))
     assert.equal(search.body.matches.some((match) => match.path === 'ignored.txt'), mode === 'all-files')
   }
+  await rm(input, { recursive: true })
   assert.equal((await request('review/reload', { type: 'reload_review' })).status, 200)
   const overview = (await request('diffs/active')).body
   const diff = await request('diffs/' + encodeURIComponent(overview.id) + '/files?path=tracked.txt')
@@ -293,4 +296,30 @@ test('HTTP duplicate reloads replace once and failed construction retains the cu
   assert.equal((await request('review/reload', { type: 'reload_review' })).status, 200)
   assert.equal((await request('review/session')).body.id, 3)
   assert.deepEqual((await request('comments')).body, [])
+})
+
+test('HTTP reload rejects a parent worktree before running PR commands', async (t) => {
+  const f = await fixture(t)
+  const parent = path.dirname(f.repository)
+  execFileSync(git, ['-C', parent, 'init', '--quiet'], { env: f.env })
+  execFileSync(git, ['-C', parent, 'remote', 'add', 'origin', parent], { env: f.env })
+  const input = path.join(f.repository, 'nested')
+  await mkdir(input)
+  const executable = path.join(parent, 'custom git')
+  const calls = path.join(parent, 'git.calls')
+  const script = '#!/bin/sh\nprintf \'%s\\n\' "$*" >> ' + quote(calls) + '\nexec ' + quote(git) + ' "$@"\n'
+  await writeFile(executable, script, { mode: 0o755 })
+  await f.configure({ executables: { git: executable } })
+  const request = await startServer(t, f, f.env, input)
+  const before = (await request('diffs/active')).body
+  await rm(path.join(f.repository, '.git'), { recursive: true })
+  await writeFile(calls, '')
+
+  const reload = await request('review/reload', {
+    type: 'reload_review', source: { kind: 'pull-request', number: 42 },
+  })
+  assert.equal(reload.body.error.code, 'reload_unavailable')
+  assert.match((await readFile(calls, 'utf8')).trimEnd(), /^-C [^\n]+ rev-parse --show-toplevel$/)
+  assert.equal((await request('review/session')).body.id, 1)
+  assert.deepEqual((await request('diffs/active')).body, before)
 })
