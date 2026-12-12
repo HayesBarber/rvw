@@ -21,9 +21,9 @@
 
 Pin `zli` v7.1.0 in the Zig package manifest. Its release uses Zig 0.17.1 in CI and provides command registration, required and optional positional arguments, and generated help. A struct-based parser such as `zig-args` would give Rvw typed flags and subcommands. Rvw would still need to manage more of the help and dispatch code. [zli release](https://github.com/xcaeser/zli/releases/tag/v7.1.0) · [zig-args features](https://github.com/ikskuh/zig-args#features)
 
-`src/main.zig` passes `std.process.Init` to `src/cli/root.zig` and returns the exit status. `root.zig` defines the default command, registers `pr`, and sets up the help and version options. Register `--log-level` as a flag shared by the two commands. Keep the review source options specific to the root command.
+`src/main.zig` passes `std.process.Init` to `src/cli/root.zig` and returns the exit status. `root.zig` defines the default command, registers `pr`, and sets up help and version. Register `--directory` and `--log-level` once as persistent flags on the root. Subcommands inherit them. Use a shared function to read and validate the global options for launch commands. The default directory is the current directory.
 
-`src/cli/pr.zig` defines a required `NUMBER` and optional `DIR`. Pass the number as text to the existing `pull_request.parseNumber` function so it keeps the positive decimal rule. Use the library's default handling for repeated flags. Validate combinations that select different review sources in the root handler.
+`src/cli/pr.zig` defines a required `NUMBER` as its only positional argument. Pass the number as text to the existing `pull_request.parseNumber` function so it keeps the positive decimal rule. Use the library's default handling for repeated flags. The root handler owns the root review source flags and rejects combinations that select different sources. All explicit directory paths use `--directory`, so the CLI can reserve bare words for subcommand names at the root.
 
 ### Share launch code in `src/cli/launch.zig`
 
@@ -33,9 +33,5 @@ Both handlers pass the request to `launch.zig`. It loads user configuration, res
 
 ## Risks / Trade-offs
 
-- The root command accepts an optional path and a named subcommand. Check `rvw pr 123`, `rvw ./pr`, and `rvw pr --help` with the pinned version before completing the migration. A registered name takes precedence over a bare path. Document the `./` form for a path with the same name.
+- The parser inherits global flags from the root. Check both positions around `pr` and verify that its help lists the global flags with the pinned version.
 - The CLI test targets and packaged CLI use different build paths. Add the `zli` import to each of the three targets and verify both the tests and the macOS bundle build.
-
-## Migration Plan
-
-Update the README and executable tests with the change. Replace `rvw --pr 123` with `rvw pr 123`. Replace `rvw repo --pr 123` with `rvw pr 123 repo`.
