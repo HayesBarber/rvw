@@ -7,6 +7,7 @@ const output = @import("../output/output.zig");
 const log = @import("../log/log.zig");
 const snapshot = @import("../provider/diff/git/snapshot.zig");
 const pull_request = @import("../util/pull_request.zig");
+const worktree = @import("../util/repository.zig");
 
 pub const Options = struct {
     directory: []const u8,
@@ -32,12 +33,32 @@ pub const Session = struct {
     core: core_module.Core,
 
     pub fn create(allocator: std.mem.Allocator, io: std.Io, options: Options) !*Session {
+        return createWithRootPolicy(allocator, io, options, .discover);
+    }
+
+    pub fn recreate(self: *const Session, io: std.Io, source: ?model.DiffSource) !*Session {
+        var options = self.options;
+        if (source) |value| options.source = value;
+        return createWithRootPolicy(self.allocator, io, options, .validate);
+    }
+
+    const RootPolicy = enum { discover, validate };
+
+    fn createWithRootPolicy(allocator: std.mem.Allocator, io: std.Io, options: Options, policy: RootPolicy) !*Session {
         const self = try allocator.create(Session);
         errdefer allocator.destroy(self);
         self.allocator = allocator;
         self.arena = .init(allocator);
         errdefer self.arena.deinit();
         const storage = self.arena.allocator();
+        const executables = config.Executables.fromSnapshot(options.configuration);
+        const root = switch (policy) {
+            .discover => try worktree.resolveRoot(io, storage, options.directory, executables.git),
+            .validate => blk: {
+                try worktree.validateRoot(io, allocator, options.directory, executables.git);
+                break :blk try storage.dupe(u8, options.directory);
+            },
+        };
         const source: model.DiffSource = switch (options.source) {
             .working_tree => |value| .{ .working_tree = .{ .base = try storage.dupe(u8, value.base) } },
             .commit_range => |value| .{ .commit_range = .{
@@ -46,28 +67,27 @@ pub const Session = struct {
             } },
             .pull_request => |value| .{ .pull_request = value },
         };
-        const executables = config.Executables.fromSnapshot(options.configuration);
         const comparison: snapshot.Comparison = switch (source) {
             .working_tree => |value| .{ .working_tree = .{ .base = value.base } },
             .commit_range => |value| .{ .commit_range = .{ .base = value.base, .head = value.head } },
             .pull_request => |value| blk: {
                 // Resolve from current remote refs for every session. A supplied
                 // launch range is not a substitute for a successful fetch.
-                const range = try pull_request.resolveRange(io, storage, options.directory, value.number, executables.git);
+                const range = try pull_request.resolveRange(io, storage, root, value.number, executables.git);
                 break :blk try snapshot.comparisonFromRange(range);
             },
         };
-        self.review = try provider.review.git.GitReviewProvider.initComparison(
+        self.review = try provider.review.git.GitReviewProvider.initAtRoot(
             allocator,
             io,
-            options.directory,
+            root,
             comparison,
             if (source == .pull_request) source.pull_request.number else null,
             executables.git,
         );
         errdefer self.review.deinit();
         self.options = options;
-        self.options.directory = try storage.dupe(u8, self.review.repository_path);
+        self.options.directory = root;
         self.options.source = source;
         self.repository = .{ .allocator = allocator, .executable = executables.git };
         self.pull_requests = .{ .allocator = allocator, .executable = executables.gh, .git_executable = executables.git };
@@ -242,13 +262,17 @@ test "PR sessions fetch current refs with configured Git and reject stale refs o
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
     const settings = try std.json.Stringify.valueAlloc(arena.allocator(), .{ .executables = .{ .git = executable } }, .{});
-    var options = testOptions(local.root, try sourceFromArguments("stale..range", 100));
+    try local.temporary.dir.createDirPath(io, "nested");
+    const directory = try std.fs.path.join(allocator, &.{ local.root, "nested" });
+    defer allocator.free(directory);
+    var options = testOptions(directory, try sourceFromArguments("stale..range", 100));
     options.configuration = .{
         .configuration = try std.json.parseFromSliceLeaky(std.json.Value, arena.allocator(), settings, .{}),
         .diagnostic = null,
     };
     const first = try Session.create(allocator, io, options);
     defer first.destroy();
+    try std.testing.expectEqualStrings(local.root, first.options.directory);
     const first_overview = (try first.core.dispatch(.get_diff_overview)).diff_overview;
     try std.testing.expectEqual(@as(u32, 100), first_overview.source.pull_request.number);
     const first_file = (try first.core.dispatch(.{ .get_file_diff = .{ .diff_id = first_overview.id, .path = "file.txt" } })).file_diff;
@@ -260,7 +284,8 @@ test "PR sessions fetch current refs with configured Git and reject stale refs o
     try remote.commit("rewritten head");
     try remote.git(&.{ "update-ref", "refs/pull/100/head", "HEAD" });
     try remote.git(&.{ "update-ref", "refs/pull/100/merge", "HEAD" });
-    const second = try Session.create(allocator, io, first.options);
+    try local.temporary.dir.deleteDir(io, "nested");
+    const second = try first.recreate(io, null);
     defer second.destroy();
     const overview = (try second.core.dispatch(.get_diff_overview)).diff_overview;
     try std.testing.expect(!std.mem.eql(u8, first_overview.id, overview.id));
@@ -268,9 +293,11 @@ test "PR sessions fetch current refs with configured Git and reject stale refs o
     try std.testing.expectEqualStrings("rewritten\n", file.content.diff.newFile.?.contents);
     const calls = try local.temporary.dir.readFileAlloc(io, ".git/custom git.calls", allocator, .unlimited);
     defer allocator.free(calls);
-    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, calls, "fetch --atomic origin"));
+    const fetch = try std.fmt.allocPrint(allocator, "-C {s} fetch --atomic origin", .{local.root});
+    defer allocator.free(fetch);
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, calls, fetch));
     try local.git(&.{ "remote", "set-url", "origin", "/nonexistent/rvw-test-remote" });
-    try std.testing.expectError(error.PullRequestUnavailable, Session.create(allocator, io, second.options));
+    try std.testing.expectError(error.PullRequestUnavailable, second.recreate(io, null));
     try std.testing.expectEqualStrings(overview.id, (try second.core.dispatch(.get_diff_overview)).diff_overview.id);
 }
 

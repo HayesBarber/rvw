@@ -2,6 +2,7 @@ const std = @import("std");
 const default_executables = @import("config/executables.zig").defaults;
 const last_commit = @import("util/last_commit.zig");
 const pull_request = @import("util/pull_request.zig");
+const worktree = @import("util/repository.zig");
 const config = @import("config/config.zig");
 const log = @import("log/log.zig");
 const build_options = @import("build_options");
@@ -90,8 +91,8 @@ pub fn main(init: std.process.Init) u8 {
     }
     const executables = config.Executables.fromSnapshot(configuration.snapshot);
 
-    const directory = canonicalizeDirectory(init.io, allocator, .cwd(), options.directory) catch |err| {
-        std.log.err("invalid directory '{s}': {t}", .{ options.directory, err });
+    const directory = worktree.resolveRoot(init.io, allocator, options.directory, executables.git) catch |err| {
+        std.log.err("{s} ({s})", .{ worktree.errorMessage(err), options.directory });
         return 2;
     };
     const range = if (options.pr) |number| pull_request.resolveRange(init.io, allocator, directory, number, executables.git) catch |err| {
@@ -206,17 +207,6 @@ fn parseErrorMessage(err: ParseError) []const u8 {
         error.InvalidLogLevel => log.invalid_level_message,
         error.UnknownArgument => "unknown command-line argument",
     };
-}
-
-fn canonicalizeDirectory(
-    io: std.Io,
-    allocator: std.mem.Allocator,
-    base_dir: std.Io.Dir,
-    path: []const u8,
-) ![:0]u8 {
-    const stat = try base_dir.statFile(io, path, .{});
-    if (stat.kind != .directory) return error.NotDirectory;
-    return base_dir.realPathFileAlloc(io, path, allocator);
 }
 
 fn launch(
@@ -401,32 +391,39 @@ test "interactive parsing preserves help version and positional-only arguments" 
     }
 }
 
-test "CLI canonicalizes directories and rejects files" {
-    var temporary = std.testing.tmpDir(.{});
-    defer temporary.cleanup();
-    try temporary.dir.createDirPath(std.testing.io, "repository with spaces");
-    try temporary.dir.writeFile(std.testing.io, .{
-        .sub_path = "not-a-directory",
-        .data = "file",
-    });
+test "CLI launch arguments use the worktree root for nested inputs" {
+    const Repository = @import("testing/repository.zig").Repository;
+    const allocator = std.testing.allocator;
+    const io = std.testing.io;
+    var repo = try Repository.init(allocator);
+    defer repo.deinit();
+    try repo.temporary.dir.createDirPath(io, "nested/input");
+    const nested = try std.fs.path.join(allocator, &.{ repo.root, "nested/input" });
+    defer allocator.free(nested);
+    const original_cwd = try std.Io.Dir.cwd().openDir(io, ".", .{});
+    defer original_cwd.close(io);
+    try std.process.setCurrentPath(io, nested);
+    defer std.process.setCurrentDir(io, original_cwd) catch unreachable;
 
-    const canonical = try canonicalizeDirectory(
-        std.testing.io,
-        std.testing.allocator,
-        temporary.dir,
-        "repository with spaces",
-    );
-    defer std.testing.allocator.free(canonical);
-    try std.testing.expect(std.fs.path.isAbsolute(canonical));
-    try std.testing.expectError(
-        error.NotDirectory,
-        canonicalizeDirectory(
-            std.testing.io,
-            std.testing.allocator,
-            temporary.dir,
-            "not-a-directory",
-        ),
-    );
+    for ([_][]const []const u8{
+        &.{"rvw"},
+        &.{ "rvw", nested },
+        &.{ "rvw", "--range", "base..head" },
+        &.{ "rvw", nested, "--range", "base..head" },
+    }) |args| {
+        const options = (try parseArgs(args)).launch;
+        const root = try worktree.resolveRoot(io, allocator, options.directory, default_executables.git);
+        defer allocator.free(root);
+        var buffer: [14][]const u8 = undefined;
+        const launch_args = launchArguments(&buffer, "/Applications/Rvw.app", root, options.range, null, null, false);
+        try std.testing.expectEqualStrings("--directory", launch_args[5]);
+        try std.testing.expectEqualStrings(repo.root, launch_args[6]);
+        if (options.range) |range| {
+            try expectArguments(&.{ "--range", range }, launch_args[7..]);
+        } else {
+            try std.testing.expectEqual(@as(usize, 7), launch_args.len);
+        }
+    }
 }
 
 test "CLI launch arguments target the containing app and forward the optional range" {

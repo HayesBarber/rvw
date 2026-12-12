@@ -1,6 +1,7 @@
 const std = @import("std");
 const default_executables = @import("../../config/executables.zig").defaults;
 const model = @import("../../app/model.zig");
+const worktree = @import("../../util/repository.zig");
 const diff = @import("../diff/git.zig");
 const file = @import("../file/filesystem.zig");
 const gitignore = @import("../filetree/gitignore.zig");
@@ -31,7 +32,7 @@ pub const GitReviewProvider = struct {
             const snapshot = try allocator.create(Snapshot);
             errdefer allocator.destroy(snapshot);
 
-            snapshot.git = try diff.GitProvider.initComparison(allocator, io, path, comparison, pr, executable);
+            snapshot.git = try diff.GitProvider.initAtRoot(allocator, io, path, comparison, pr, executable);
             errdefer snapshot.git.deinit();
             snapshot.all_files = try walk.WalkFileTreeProvider.init(allocator, io, path);
             errdefer snapshot.all_files.deinit();
@@ -61,11 +62,18 @@ pub const GitReviewProvider = struct {
     }
 
     pub fn initComparison(backing_allocator: Allocator, io: Io, path: []const u8, comparison: diff.Comparison, pr: ?u32, executable: []const u8) !GitReviewProvider {
+        const root = try worktree.resolveRoot(io, backing_allocator, path, executable);
+        defer backing_allocator.free(root);
+        return initAtRoot(backing_allocator, io, root, comparison, pr, executable);
+    }
+
+    /// Uses the canonical root that the caller resolved or validated with Git.
+    pub fn initAtRoot(backing_allocator: Allocator, io: Io, root: []const u8, comparison: diff.Comparison, pr: ?u32, executable: []const u8) !GitReviewProvider {
         var arena = std.heap.ArenaAllocator.init(backing_allocator);
         errdefer arena.deinit();
-        const active = try Snapshot.init(backing_allocator, io, path, comparison, pr, executable);
+        const active = try Snapshot.init(backing_allocator, io, root, comparison, pr, executable);
         errdefer active.deinit(backing_allocator);
-        const repository_path = try arena.allocator().dupe(u8, active.git.repository_root);
+        const repository_path = try arena.allocator().dupe(u8, root);
         const storage = arena.allocator();
         const owned_comparison: diff.Comparison = switch (comparison) {
             .working_tree => |value| .{ .working_tree = .{ .base = try storage.dupe(u8, value.base) } },
@@ -123,6 +131,7 @@ pub const GitReviewProvider = struct {
 
     fn reload(context: *anyopaque, io: Io) !void {
         const self: *GitReviewProvider = @ptrCast(@alignCast(context));
+        try worktree.validateRoot(io, self.backing_allocator, self.repository_path, self.executable);
         const replacement = try Snapshot.init(
             self.backing_allocator,
             io,
@@ -138,7 +147,7 @@ pub const GitReviewProvider = struct {
 
     fn repositoryRoot(context: *anyopaque) []const u8 {
         const self: *GitReviewProvider = @ptrCast(@alignCast(context));
-        return self.active.git.repository_root;
+        return self.repository_path;
     }
 
     const vtable: review.ReviewProvider.VTable = .{
@@ -278,33 +287,51 @@ test "reload swaps in new working-tree contents" {
     try std.testing.expectEqualStrings("second\n", second.content.diff.newFile.?.contents);
 }
 
-test "failed reload leaves the prior snapshot usable" {
+test "reload rejects a parent worktree and keeps the prior snapshot" {
     const TestRepository = @import("../../testing/repository.zig").Repository;
-    var repository = try TestRepository.init(std.testing.allocator);
-    defer repository.deinit();
-
-    try repository.write("changed.txt", "original\n");
-    try repository.commit("initial");
-    try repository.write("changed.txt", "changed\n");
+    const allocator = std.testing.allocator;
+    const io = std.testing.io;
+    var parent = try TestRepository.init(allocator);
+    defer parent.deinit();
+    try parent.write("parent.txt", "parent\n");
+    try parent.commit("parent");
+    try parent.write("nested/changed.txt", "original\n");
+    try parent.git(&.{ "-C", "nested", "init", "--quiet" });
+    try parent.git(&.{ "-C", "nested", "add", "changed.txt" });
+    try parent.git(&.{ "-C", "nested", "-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgSign=false", "commit", "--quiet", "-m", "initial" });
+    try parent.write("nested/changed.txt", "changed\n");
+    try parent.write("nested/subdirectory/file.txt", "inside\n");
+    const input = try std.fs.path.join(allocator, &.{ parent.root, "nested/subdirectory" });
+    defer allocator.free(input);
+    const root = try std.fs.path.join(allocator, &.{ parent.root, "nested" });
+    defer allocator.free(root);
 
     var provider = try GitReviewProvider.init(
-        std.testing.allocator,
-        std.testing.io,
-        repository.root,
+        allocator,
+        io,
+        input,
         null,
         null,
         default_executables.git,
     );
     defer provider.deinit();
     const reviews = provider.interface();
-    const original_id = (try reviews.getDiffOverview(std.testing.io)).id;
+    try std.testing.expectEqualStrings(root, reviews.repositoryRoot());
+    for ([_][]const []const u8{ try reviews.getFiles(io), try reviews.getFilesNotIgnored(io) }) |paths| {
+        for (paths) |path| {
+            if (std.mem.eql(u8, path, "changed.txt")) break;
+        } else return error.TestExpectedEqual;
+    }
+    try std.testing.expectEqualStrings("changed\n", (try reviews.getFile(io, "changed.txt")).file.file.contents);
+    const overview = try reviews.getDiffOverview(io);
+    const change = try reviews.getFileDiff(io, overview.id, "changed.txt");
+    try std.testing.expectEqualStrings("original\n", change.content.diff.oldFile.?.contents);
 
-    try repository.temporary.dir.deleteTree(std.testing.io, ".git");
-    try std.testing.expectError(error.NotRepositoryRoot, reviews.reload(std.testing.io));
-    try std.testing.expectEqualStrings(
-        original_id,
-        (try reviews.getDiffOverview(std.testing.io)).id,
-    );
+    try parent.temporary.dir.deleteTree(io, "nested/.git");
+    try std.testing.expectError(error.NotRepositoryRoot, reviews.reload(io));
+    try std.testing.expectEqualStrings(root, reviews.repositoryRoot());
+    const retained = try reviews.getFileDiff(io, overview.id, "changed.txt");
+    try std.testing.expectEqualStrings("changed\n", retained.content.diff.newFile.?.contents);
 }
 
 test "reload re-resolves symbolic ranges while explicit commit ranges stay fixed" {

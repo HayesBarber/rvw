@@ -6,7 +6,6 @@ const repository = @import("../../util/repository.zig");
 const snapshot_module = @import("git/snapshot.zig");
 const metadata = @import("git/metadata.zig");
 const file = @import("git/file.zig");
-const git_process = @import("../../util/git_process.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -24,11 +23,18 @@ pub const GitProvider = struct {
     }
 
     pub fn initComparison(backing_allocator: Allocator, io: Io, path: []const u8, comparison: Comparison, pr: ?u32, executable: []const u8) !GitProvider {
+        const root = try repository.resolveRoot(io, backing_allocator, path, executable);
+        defer backing_allocator.free(root);
+        return initAtRoot(backing_allocator, io, root, comparison, pr, executable);
+    }
+
+    /// Uses the canonical root that the caller resolved or validated with Git.
+    pub fn initAtRoot(backing_allocator: Allocator, io: Io, path: []const u8, comparison: Comparison, pr: ?u32, executable: []const u8) !GitProvider {
         var arena = std.heap.ArenaAllocator.init(backing_allocator);
         errdefer arena.deinit();
         const allocator = arena.allocator();
 
-        const root = try repository.validateRoot(io, allocator, path, executable);
+        const root = try allocator.dupe(u8, path);
         const snapshot = try snapshot_module.resolveComparison(allocator, io, root, comparison, executable);
         const changes = try metadata.enumerate(allocator, io, root, snapshot, executable);
 
@@ -105,17 +111,12 @@ pub const GitProvider = struct {
 
 pub fn errorMessage(err: anyerror) []const u8 {
     return switch (err) {
-        error.RepositoryPathMissing => "repository path does not exist",
-        error.NotDirectory => "repository path is not a directory",
-        error.NotGitRepository => "path is not a Git worktree",
-        error.NotRepositoryRoot => "path must be the Git worktree root",
-        error.GitNotFound, error.AccessDenied, error.InvalidExe => git_process.unavailable_message,
         error.InvalidRange => "range must contain exactly two revisions separated by '..'",
         error.InvalidRevision => "range contains an unknown or non-commit revision",
         error.UnsupportedPath => "repository contains a changed path that is not valid UTF-8",
         error.GitOutputTooLarge => "Git change metadata exceeds the supported size",
         error.GitCommandFailed, error.MalformedGitOutput => "Git could not produce the diff snapshot",
-        else => @errorName(err),
+        else => repository.errorMessage(err),
     };
 }
 

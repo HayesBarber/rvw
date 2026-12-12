@@ -24,8 +24,8 @@ brew install --cask HayesBarber/tap/rvw
 
 ## Usage
 
-Run `rvw` to review the working tree in the current directory. Use `DIR` to open
-a different repository.
+Run `rvw` from the root or any subdirectory of a Git worktree to review the full
+worktree. Use `DIR` to select a directory in a different worktree.
 
 ```bash
 usage: rvw [DIR] [-i | --interactive | -r RANGE | --range RANGE | -l | --last-commit | --pr NUMBER] [--log-level LEVEL]

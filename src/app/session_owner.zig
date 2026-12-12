@@ -66,9 +66,7 @@ pub const SessionOwner = struct {
     }
 
     fn reload(self: *SessionOwner, source: ?model.DiffSource) !model.Response {
-        var options = self.active.options;
-        if (source) |value| options.source = value;
-        const replacement = session_module.Session.create(self.active.allocator, self.io, options) catch |err| {
+        const replacement = self.active.recreate(self.io, source) catch |err| {
             self.active.options.logger.log(self.io, .{
                 .level = .err,
                 .source = .backend,
