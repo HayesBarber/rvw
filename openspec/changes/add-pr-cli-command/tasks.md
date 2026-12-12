@@ -2,7 +2,7 @@
 
 ## 1. Shared launch code
 
-- [ ] 1.1 Move configuration, worktree and source resolution, and app launch into `src/cli/launch.zig`. Pass a typed request from the current CLI and move the launch argument tests with the launcher. Run `zig build test` to verify worktree resolution, PR range and number forwarding, and interactive launch. Commit the refactor with this checkbox update.
+- [x] 1.1 Move configuration, worktree and source resolution, and app launch into `src/cli/launch.zig`. Pass a typed request from the current CLI and move the launch argument tests with the launcher. Run `zig build test` to verify worktree resolution, PR range and number forwarding, and interactive launch. Commit the refactor with this checkbox update.
 
 ## 2. Public command tree
 

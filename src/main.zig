@@ -1,9 +1,6 @@
 const std = @import("std");
-const default_executables = @import("config/executables.zig").defaults;
-const last_commit = @import("util/last_commit.zig");
 const pull_request = @import("util/pull_request.zig");
-const worktree = @import("util/repository.zig");
-const config = @import("config/config.zig");
+const launcher = @import("cli/launch.zig");
 const log = @import("log/log.zig");
 const build_options = @import("build_options");
 
@@ -81,33 +78,20 @@ pub fn main(init: std.process.Init) u8 {
         .launch => |options| options,
     };
 
-    var configuration = config.load(allocator, init.io, .{ .home = init.environ_map.get("HOME") }) catch |err| {
-        std.log.err("unable to load user configuration: {t}", .{err});
-        return 1;
+    const source: launcher.Source = if (options.pr) |number| .{ .pr = number } else if (options.last_commit) .last_commit else if (options.interactive) .interactive else if (options.range) |range| .{ .range = range } else .worktree;
+    return switch (launcher.run(init.io, allocator, init.environ_map.get("HOME"), .{
+        .directory = options.directory,
+        .log_level = options.log_level,
+        .source = source,
+    })) {
+        .success => 0,
+        .failure => 1,
+        .invalid_review => 2,
+        .unavailable_pr => block: {
+            std.Io.File.stderr().writeStreamingAll(init.io, usage) catch {};
+            break :block 2;
+        },
     };
-    defer configuration.deinit();
-    if (configuration.snapshot.diagnostic) |diagnostic| {
-        std.log.warn("{s}: {s}", .{ diagnostic.path, diagnostic.message });
-    }
-    const executables = config.Executables.fromSnapshot(configuration.snapshot);
-
-    const directory = worktree.resolveRoot(init.io, allocator, options.directory, executables.git) catch |err| {
-        std.log.err("{s} ({s})", .{ worktree.errorMessage(err), options.directory });
-        return 2;
-    };
-    const range = if (options.pr) |number| pull_request.resolveRange(init.io, allocator, directory, number, executables.git) catch |err| {
-        std.log.err("{s}", .{pull_request.errorMessage(err)});
-        std.Io.File.stderr().writeStreamingAll(init.io, usage) catch {};
-        return 2;
-    } else if (options.last_commit) last_commit.resolveRange(init.io, allocator, directory, executables.git) catch |err| {
-        std.log.err("{s}", .{last_commit.errorMessage(err)});
-        return 2;
-    } else options.range;
-    launch(init.io, allocator, directory, range, options.pr, options.log_level, options.interactive) catch |err| {
-        std.log.err("unable to launch rvw: {t}", .{err});
-        return 1;
-    };
-    return 0;
 }
 
 fn parseArgs(args: []const []const u8) ParseError!Command {
@@ -209,79 +193,6 @@ fn parseErrorMessage(err: ParseError) []const u8 {
     };
 }
 
-fn launch(
-    io: std.Io,
-    allocator: std.mem.Allocator,
-    directory: []const u8,
-    range: ?[]const u8,
-    pr: ?u32,
-    log_level: ?[]const u8,
-    interactive: bool,
-) !void {
-    // Zig resolves the running executable through symlinks here. A CLI invoked
-    // as /usr/local/bin/rvw therefore finds rvw-cli inside the installed app.
-    const executable_dir = try std.process.executableDirPathAlloc(io, allocator);
-    const bundle_path = try appBundlePath(executable_dir);
-    var buffer: [14][]const u8 = undefined;
-    const pr_text = if (pr) |number| try std.fmt.allocPrint(allocator, "{d}", .{number}) else null;
-    const argv = launchArguments(&buffer, bundle_path, directory, range, pr_text, log_level, interactive);
-
-    var child = try std.process.spawn(io, .{ .argv = argv });
-    const result = try child.wait(io);
-    switch (result) {
-        .exited => |status| if (status != 0) return error.LaunchFailed,
-        else => return error.LaunchFailed,
-    }
-}
-
-fn appBundlePath(executable_dir: []const u8) ![]const u8 {
-    const contents_dir = std.fs.path.dirname(executable_dir) orelse
-        return error.InvalidBundleLayout;
-    return std.fs.path.dirname(contents_dir) orelse
-        error.InvalidBundleLayout;
-}
-
-fn launchArguments(
-    buffer: *[14][]const u8,
-    bundle_path: []const u8,
-    directory: []const u8,
-    range: ?[]const u8,
-    pr: ?[]const u8,
-    log_level: ?[]const u8,
-    interactive: bool,
-) []const []const u8 {
-    buffer[0..7].* = .{
-        "/usr/bin/open",
-        "-n",
-        bundle_path,
-        "--args",
-        "--rvw-cli-launch",
-        "--directory",
-        directory,
-    };
-    var count: usize = 7;
-    if (range) |value| {
-        buffer[7] = "--range";
-        buffer[8] = value;
-        count = 9;
-    }
-    if (pr) |value| {
-        buffer[count] = "--pr";
-        buffer[count + 1] = value;
-        count += 2;
-    }
-    if (interactive) {
-        buffer[count] = "--interactive";
-        count += 1;
-    }
-    if (log_level) |value| {
-        buffer[count] = "--log-level";
-        buffer[count + 1] = value;
-        count += 2;
-    }
-    return buffer[0..count];
-}
-
 test "CLI parsing preserves directory, range, help, and positional-only arguments" {
     const defaults = (try parseArgs(&.{"rvw"})).launch;
     try std.testing.expectEqualStrings(".", defaults.directory);
@@ -327,7 +238,7 @@ test "CLI parsing rejects ambiguous and incomplete launch arguments" {
     try std.testing.expect(std.mem.indexOf(u8, parseErrorMessage(error.InvalidLogLevel), "warn") != null);
 }
 
-test "interactive forms accept optional paths and logging and forward the native option" {
+test "interactive forms accept optional paths and logging" {
     try std.testing.expect(!(try parseArgs(&.{"rvw"})).launch.interactive);
     for ([_][]const u8{ "-i", "--interactive" }) |flag| {
         const defaults = (try parseArgs(&.{ "rvw", flag })).launch;
@@ -342,16 +253,8 @@ test "interactive forms accept optional paths and logging and forward the native
             try std.testing.expect(options.interactive);
             try std.testing.expect(options.range == null and options.pr == null and !options.last_commit);
             try std.testing.expectEqualStrings("/tmp/repository with spaces", options.directory);
-            var buffer: [14][]const u8 = undefined;
-            try expectArguments(&.{
-                "/usr/bin/open", "-n",              "/Applications/Rvw.app", "--args",      "--rvw-cli-launch",
-                "--directory",   options.directory, "--interactive",         "--log-level", "debug",
-            }, launchArguments(&buffer, "/Applications/Rvw.app", options.directory, null, null, options.log_level, options.interactive));
+            try std.testing.expectEqualStrings("debug", options.log_level.?);
         }
-        var buffer: [14][]const u8 = undefined;
-        const forwarded = launchArguments(&buffer, "/Applications/Rvw.app", "/tmp/repo", null, null, null, defaults.interactive);
-        try std.testing.expectEqual(@as(usize, 8), forwarded.len);
-        try std.testing.expectEqualStrings("--interactive", forwarded[7]);
     }
 }
 
@@ -391,110 +294,6 @@ test "interactive parsing preserves help version and positional-only arguments" 
     }
 }
 
-test "CLI launch arguments use the worktree root for nested inputs" {
-    const Repository = @import("testing/repository.zig").Repository;
-    const allocator = std.testing.allocator;
-    const io = std.testing.io;
-    var repo = try Repository.init(allocator);
-    defer repo.deinit();
-    try repo.temporary.dir.createDirPath(io, "nested/input");
-    const nested = try std.fs.path.join(allocator, &.{ repo.root, "nested/input" });
-    defer allocator.free(nested);
-    const original_cwd = try std.Io.Dir.cwd().openDir(io, ".", .{});
-    defer original_cwd.close(io);
-    try std.process.setCurrentPath(io, nested);
-    defer std.process.setCurrentDir(io, original_cwd) catch unreachable;
-
-    for ([_][]const []const u8{
-        &.{"rvw"},
-        &.{ "rvw", nested },
-        &.{ "rvw", "--range", "base..head" },
-        &.{ "rvw", nested, "--range", "base..head" },
-    }) |args| {
-        const options = (try parseArgs(args)).launch;
-        const root = try worktree.resolveRoot(io, allocator, options.directory, default_executables.git);
-        defer allocator.free(root);
-        var buffer: [14][]const u8 = undefined;
-        const launch_args = launchArguments(&buffer, "/Applications/Rvw.app", root, options.range, null, null, false);
-        try std.testing.expectEqualStrings("--directory", launch_args[5]);
-        try std.testing.expectEqualStrings(repo.root, launch_args[6]);
-        if (options.range) |range| {
-            try expectArguments(&.{ "--range", range }, launch_args[7..]);
-        } else {
-            try std.testing.expectEqual(@as(usize, 7), launch_args.len);
-        }
-    }
-}
-
-test "CLI launch arguments target the containing app and forward the optional range" {
-    try std.testing.expectEqualStrings(
-        "/Applications/Rvw.app",
-        try appBundlePath("/Applications/Rvw.app/Contents/MacOS"),
-    );
-    try std.testing.expectError(error.InvalidBundleLayout, appBundlePath("Rvw"));
-
-    var without_range_buffer: [14][]const u8 = undefined;
-    const without_range = launchArguments(
-        &without_range_buffer,
-        "/Applications/Rvw.app",
-        "/tmp/repository",
-        null,
-        null,
-        null,
-        false,
-    );
-    try expectArguments(&.{
-        "/usr/bin/open",
-        "-n",
-        "/Applications/Rvw.app",
-        "--args",
-        "--rvw-cli-launch",
-        "--directory",
-        "/tmp/repository",
-    }, without_range);
-
-    var range_buffer: [14][]const u8 = undefined;
-    const with_range = launchArguments(
-        &range_buffer,
-        "/Applications/Rvw.app",
-        "/tmp/repository",
-        "main..feature",
-        null,
-        null,
-        false,
-    );
-    try expectArguments(&.{
-        "/usr/bin/open",
-        "-n",
-        "/Applications/Rvw.app",
-        "--args",
-        "--rvw-cli-launch",
-        "--directory",
-        "/tmp/repository",
-        "--range",
-        "main..feature",
-    }, with_range);
-}
-
-fn expectArguments(expected: []const []const u8, actual: []const []const u8) !void {
-    try std.testing.expectEqual(expected.len, actual.len);
-    for (expected, actual) |expected_argument, actual_argument| {
-        try std.testing.expectEqualStrings(expected_argument, actual_argument);
-    }
-}
-
-test "native launch arguments forward logging configuration with and without range" {
-    for ([_]?[]const u8{ null, "main..HEAD" }) |range| {
-        for ([_][]const u8{ "debug", "", "invalid-secret" }) |level| {
-            var buffer: [14][]const u8 = undefined;
-            const args = launchArguments(&buffer, "/Applications/Rvw.app", "/tmp/repo", range, null, level, false);
-            try std.testing.expectEqualStrings("--log-level", args[args.len - 2]);
-            try std.testing.expectEqualStrings(level, args[args.len - 1]);
-            if (range) |value| try std.testing.expectEqualStrings(value, args[8]);
-        }
-    }
-}
-
 test "public log-level option validates values and rejects missing or duplicate options" {
     for ([_][]const u8{ "debug", "info", "warning", "warn", "error", "err" }) |value| {
         const options = (try parseArgs(&.{ "rvw", "--log-level", value, "/tmp/repo", "--range", "main..HEAD" })).launch;
@@ -524,52 +323,21 @@ test "CLI accepts PR targets and rejects ambiguous or invalid targets" {
         &.{ "rvw", "--range", "a..b", "--pr", "1" },
         &.{ "rvw", "--pr", "1", "--pr", "2" },
     }) |args| try std.testing.expectError(error.DuplicateTarget, parseArgs(args));
-    for ([_]?[]const u8{ null, "debug" }) |level| {
-        var buffer: [14][]const u8 = undefined;
-        const args = launchArguments(&buffer, "/Applications/Rvw.app", "/tmp/repo", "base..head", "100", level, false);
-        try std.testing.expectEqualStrings("--range", args[7]);
-        try std.testing.expectEqualStrings("base..head", args[8]);
-        try std.testing.expectEqualStrings("--pr", args[9]);
-        try std.testing.expectEqualStrings("100", args[10]);
-        try std.testing.expectEqual(@as(usize, if (level != null) 13 else 11), args.len);
-    }
 }
 
-test "CLI last-commit forms accept directories and forward the same resolved range" {
-    const Repository = @import("testing/repository.zig").Repository;
-    var repo = try Repository.init(std.testing.allocator);
-    defer repo.deinit();
-    try repo.write("file.txt", "base\n");
-    try repo.commit("base");
-    const base = try repo.revision("HEAD");
-    defer std.testing.allocator.free(base);
-    try repo.write("file.txt", "head\n");
-    try repo.commit("head");
-    const head = try repo.revision("HEAD");
-    defer std.testing.allocator.free(head);
-    const expected = try std.fmt.allocPrint(std.testing.allocator, "{s}..{s}", .{ base, head });
-    defer std.testing.allocator.free(expected);
-
+test "CLI last-commit forms accept directories" {
     for ([_][]const u8{ "-l", "--last-commit" }) |flag| {
         const defaults = (try parseArgs(&.{ "rvw", flag })).launch;
         try std.testing.expect(defaults.last_commit);
         try std.testing.expectEqualStrings(".", defaults.directory);
         for ([_][]const []const u8{
-            &.{ "rvw", repo.root, flag },
-            &.{ "rvw", flag, repo.root },
+            &.{ "rvw", "/tmp/repo", flag },
+            &.{ "rvw", flag, "/tmp/repo" },
         }) |args| {
             const options = (try parseArgs(args)).launch;
             try std.testing.expect(options.last_commit);
             try std.testing.expect(options.range == null);
-            try std.testing.expectEqualStrings(repo.root, options.directory);
-            const range = try last_commit.resolveRange(std.testing.io, std.testing.allocator, options.directory, default_executables.git);
-            defer std.testing.allocator.free(range);
-            var buffer: [14][]const u8 = undefined;
-            try expectArguments(&.{
-                "/usr/bin/open",    "-n",          "/Applications/Rvw.app", "--args",
-                "--rvw-cli-launch", "--directory", repo.root,               "--range",
-                expected,
-            }, launchArguments(&buffer, "/Applications/Rvw.app", options.directory, range, null, null, false));
+            try std.testing.expectEqualStrings("/tmp/repo", options.directory);
         }
     }
     const positional = (try parseArgs(&.{ "rvw", "--", "-l" })).launch;
@@ -589,4 +357,8 @@ test "CLI rejects repeated last-commit forms and conflicting targets in either o
         }
     }
     try std.testing.expect(std.mem.indexOf(u8, parseErrorMessage(error.DuplicateLastCommit), "once") != null);
+}
+
+test {
+    _ = launcher;
 }

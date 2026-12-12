@@ -1,0 +1,288 @@
+const std = @import("std");
+const config = @import("../config/config.zig");
+const default_executables = @import("../config/executables.zig").defaults;
+const last_commit = @import("../util/last_commit.zig");
+const pull_request = @import("../util/pull_request.zig");
+const worktree = @import("../util/repository.zig");
+
+pub const Source = union(enum) {
+    worktree,
+    interactive,
+    range: []const u8,
+    last_commit,
+    pr: u32,
+};
+
+pub const Request = struct {
+    directory: []const u8 = ".",
+    log_level: ?[]const u8 = null,
+    source: Source = .worktree,
+};
+
+pub const Result = enum { success, failure, invalid_review, unavailable_pr };
+
+pub fn run(io: std.Io, allocator: std.mem.Allocator, home: ?[]const u8, request: Request) Result {
+    var configuration = config.load(allocator, io, .{ .home = home }) catch |err| {
+        std.log.err("unable to load user configuration: {t}", .{err});
+        return .failure;
+    };
+    defer configuration.deinit();
+    if (configuration.snapshot.diagnostic) |diagnostic| {
+        std.log.warn("{s}: {s}", .{ diagnostic.path, diagnostic.message });
+    }
+    const executables = config.Executables.fromSnapshot(configuration.snapshot);
+
+    const directory = worktree.resolveRoot(io, allocator, request.directory, executables.git) catch |err| {
+        std.log.err("{s} ({s})", .{ worktree.errorMessage(err), request.directory });
+        return .invalid_review;
+    };
+    defer allocator.free(directory);
+    const range: ?[]const u8 = switch (request.source) {
+        .worktree, .interactive => null,
+        .range => |value| value,
+        .last_commit => last_commit.resolveRange(io, allocator, directory, executables.git) catch |err| {
+            std.log.err("{s}", .{last_commit.errorMessage(err)});
+            return .invalid_review;
+        },
+        .pr => |number| pull_request.resolveRange(io, allocator, directory, number, executables.git) catch |err| {
+            std.log.err("{s}", .{pull_request.errorMessage(err)});
+            return .unavailable_pr;
+        },
+    };
+    defer switch (request.source) {
+        .last_commit, .pr => if (range) |value| allocator.free(value),
+        else => {},
+    };
+    const pr = if (request.source == .pr) request.source.pr else null;
+    launch(io, allocator, directory, range, pr, request.log_level, request.source == .interactive) catch |err| {
+        std.log.err("unable to launch rvw: {t}", .{err});
+        return .failure;
+    };
+    return .success;
+}
+
+fn launch(
+    io: std.Io,
+    allocator: std.mem.Allocator,
+    directory: []const u8,
+    range: ?[]const u8,
+    pr: ?u32,
+    log_level: ?[]const u8,
+    interactive: bool,
+) !void {
+    // Zig resolves the running executable through symlinks here. A CLI invoked
+    // as /usr/local/bin/rvw therefore finds rvw-cli inside the installed app.
+    const executable_dir = try std.process.executableDirPathAlloc(io, allocator);
+    defer allocator.free(executable_dir);
+    const bundle_path = try appBundlePath(executable_dir);
+    var buffer: [14][]const u8 = undefined;
+    const pr_text = if (pr) |number| try std.fmt.allocPrint(allocator, "{d}", .{number}) else null;
+    defer if (pr_text) |text| allocator.free(text);
+    const argv = launchArguments(&buffer, bundle_path, directory, range, pr_text, log_level, interactive);
+
+    var child = try std.process.spawn(io, .{ .argv = argv });
+    const result = try child.wait(io);
+    switch (result) {
+        .exited => |status| if (status != 0) return error.LaunchFailed,
+        else => return error.LaunchFailed,
+    }
+}
+
+fn appBundlePath(executable_dir: []const u8) ![]const u8 {
+    const contents_dir = std.fs.path.dirname(executable_dir) orelse
+        return error.InvalidBundleLayout;
+    return std.fs.path.dirname(contents_dir) orelse
+        error.InvalidBundleLayout;
+}
+
+fn launchArguments(
+    buffer: *[14][]const u8,
+    bundle_path: []const u8,
+    directory: []const u8,
+    range: ?[]const u8,
+    pr: ?[]const u8,
+    log_level: ?[]const u8,
+    interactive: bool,
+) []const []const u8 {
+    buffer[0..7].* = .{
+        "/usr/bin/open",
+        "-n",
+        bundle_path,
+        "--args",
+        "--rvw-cli-launch",
+        "--directory",
+        directory,
+    };
+    var count: usize = 7;
+    if (range) |value| {
+        buffer[7] = "--range";
+        buffer[8] = value;
+        count = 9;
+    }
+    if (pr) |value| {
+        buffer[count] = "--pr";
+        buffer[count + 1] = value;
+        count += 2;
+    }
+    if (interactive) {
+        buffer[count] = "--interactive";
+        count += 1;
+    }
+    if (log_level) |value| {
+        buffer[count] = "--log-level";
+        buffer[count + 1] = value;
+        count += 2;
+    }
+    return buffer[0..count];
+}
+
+test "CLI launch arguments use the worktree root for nested inputs" {
+    const Repository = @import("../testing/repository.zig").Repository;
+    const allocator = std.testing.allocator;
+    const io = std.testing.io;
+    var repo = try Repository.init(allocator);
+    defer repo.deinit();
+    try repo.temporary.dir.createDirPath(io, "nested/input");
+    const nested = try std.fs.path.join(allocator, &.{ repo.root, "nested/input" });
+    defer allocator.free(nested);
+    const original_cwd = try std.Io.Dir.cwd().openDir(io, ".", .{});
+    defer original_cwd.close(io);
+    try std.process.setCurrentPath(io, nested);
+    defer std.process.setCurrentDir(io, original_cwd) catch unreachable;
+
+    for ([_]Request{
+        .{},
+        .{ .directory = nested },
+        .{ .source = .{ .range = "base..head" } },
+        .{ .directory = nested, .source = .{ .range = "base..head" } },
+    }) |request| {
+        const range = if (request.source == .range) request.source.range else null;
+        const root = try worktree.resolveRoot(io, allocator, request.directory, default_executables.git);
+        defer allocator.free(root);
+        var buffer: [14][]const u8 = undefined;
+        const launch_args = launchArguments(&buffer, "/Applications/Rvw.app", root, range, null, null, false);
+        try std.testing.expectEqualStrings("--directory", launch_args[5]);
+        try std.testing.expectEqualStrings(repo.root, launch_args[6]);
+        if (range) |value| {
+            try expectArguments(&.{ "--range", value }, launch_args[7..]);
+        } else {
+            try std.testing.expectEqual(@as(usize, 7), launch_args.len);
+        }
+    }
+}
+
+test "CLI launch arguments target the containing app and forward the optional range" {
+    try std.testing.expectEqualStrings(
+        "/Applications/Rvw.app",
+        try appBundlePath("/Applications/Rvw.app/Contents/MacOS"),
+    );
+    try std.testing.expectError(error.InvalidBundleLayout, appBundlePath("Rvw"));
+
+    var without_range_buffer: [14][]const u8 = undefined;
+    const without_range = launchArguments(
+        &without_range_buffer,
+        "/Applications/Rvw.app",
+        "/tmp/repository",
+        null,
+        null,
+        null,
+        false,
+    );
+    try expectArguments(&.{
+        "/usr/bin/open",
+        "-n",
+        "/Applications/Rvw.app",
+        "--args",
+        "--rvw-cli-launch",
+        "--directory",
+        "/tmp/repository",
+    }, without_range);
+
+    var range_buffer: [14][]const u8 = undefined;
+    const with_range = launchArguments(
+        &range_buffer,
+        "/Applications/Rvw.app",
+        "/tmp/repository",
+        "main..feature",
+        null,
+        null,
+        false,
+    );
+    try expectArguments(&.{
+        "/usr/bin/open",
+        "-n",
+        "/Applications/Rvw.app",
+        "--args",
+        "--rvw-cli-launch",
+        "--directory",
+        "/tmp/repository",
+        "--range",
+        "main..feature",
+    }, with_range);
+}
+
+fn expectArguments(expected: []const []const u8, actual: []const []const u8) !void {
+    try std.testing.expectEqual(expected.len, actual.len);
+    for (expected, actual) |expected_argument, actual_argument| {
+        try std.testing.expectEqualStrings(expected_argument, actual_argument);
+    }
+}
+
+test "native launch arguments forward logging configuration with and without range" {
+    for ([_]?[]const u8{ null, "main..HEAD" }) |range| {
+        for ([_][]const u8{ "debug", "", "invalid-secret" }) |level| {
+            var buffer: [14][]const u8 = undefined;
+            const args = launchArguments(&buffer, "/Applications/Rvw.app", "/tmp/repo", range, null, level, false);
+            try std.testing.expectEqualStrings("--log-level", args[args.len - 2]);
+            try std.testing.expectEqualStrings(level, args[args.len - 1]);
+            if (range) |value| try std.testing.expectEqualStrings(value, args[8]);
+        }
+    }
+}
+
+test "native launch arguments forward the resolved range and pull request number" {
+    for ([_]?[]const u8{ null, "debug" }) |level| {
+        var buffer: [14][]const u8 = undefined;
+        const args = launchArguments(&buffer, "/Applications/Rvw.app", "/tmp/repo", "base..head", "100", level, false);
+        try std.testing.expectEqualStrings("--range", args[7]);
+        try std.testing.expectEqualStrings("base..head", args[8]);
+        try std.testing.expectEqualStrings("--pr", args[9]);
+        try std.testing.expectEqualStrings("100", args[10]);
+        try std.testing.expectEqual(@as(usize, if (level != null) 13 else 11), args.len);
+    }
+}
+
+test "native launch arguments forward interactive mode and logging" {
+    var buffer: [14][]const u8 = undefined;
+    try expectArguments(&.{
+        "/usr/bin/open", "-n",                          "/Applications/Rvw.app", "--args",      "--rvw-cli-launch",
+        "--directory",   "/tmp/repository with spaces", "--interactive",         "--log-level", "debug",
+    }, launchArguments(&buffer, "/Applications/Rvw.app", "/tmp/repository with spaces", null, null, "debug", true));
+    const args = launchArguments(&buffer, "/Applications/Rvw.app", "/tmp/repo", null, null, null, true);
+    try std.testing.expectEqual(@as(usize, 8), args.len);
+    try std.testing.expectEqualStrings("--interactive", args[7]);
+}
+
+test "native launch arguments forward the resolved last-commit range" {
+    const Repository = @import("../testing/repository.zig").Repository;
+    var repo = try Repository.init(std.testing.allocator);
+    defer repo.deinit();
+    try repo.write("file.txt", "base\n");
+    try repo.commit("base");
+    const base = try repo.revision("HEAD");
+    defer std.testing.allocator.free(base);
+    try repo.write("file.txt", "head\n");
+    try repo.commit("head");
+    const head = try repo.revision("HEAD");
+    defer std.testing.allocator.free(head);
+    const expected = try std.fmt.allocPrint(std.testing.allocator, "{s}..{s}", .{ base, head });
+    defer std.testing.allocator.free(expected);
+
+    const range = try last_commit.resolveRange(std.testing.io, std.testing.allocator, repo.root, default_executables.git);
+    defer std.testing.allocator.free(range);
+    var buffer: [14][]const u8 = undefined;
+    try expectArguments(&.{
+        "/usr/bin/open", "-n",      "/Applications/Rvw.app", "--args", "--rvw-cli-launch",
+        "--directory",   repo.root, "--range",               expected,
+    }, launchArguments(&buffer, "/Applications/Rvw.app", repo.root, range, null, null, false));
+}
