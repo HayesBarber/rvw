@@ -46,16 +46,16 @@ The public `rvw pr NUMBER` command SHALL open a GitHub pull request review. It S
 
 ### Requirement: Select the launch directory with a global option
 
-The public CLI SHALL accept `-d DIR` and `--directory DIR` on the root command and before or after the `pr` subcommand name. The directory SHALL default to the current directory. The CLI SHALL require one of these forms for an explicit launch directory.
+The public CLI SHALL accept `--directory DIR` on the root command and before or after the `pr` subcommand name. The directory SHALL default to the current directory. The CLI SHALL require `--directory` for an explicit launch directory.
 
 #### Scenario: Select a directory named pr
 
-- **WHEN** the user runs `rvw -d ./pr` or `rvw --directory ./pr`
+- **WHEN** the user runs `rvw --directory ./pr`
 - **THEN** Rvw uses `./pr` as the directory for the root command.
 
 #### Scenario: Review a pull request from a supplied subdirectory
 
-- **WHEN** the user runs `rvw -d repo/subdir pr 123` or `rvw pr 123 --directory repo/subdir` and the worktree has access to pull request 123
+- **WHEN** the user runs `rvw --directory repo/subdir pr 123` or `rvw pr 123 --directory repo/subdir` and the worktree has access to pull request 123
 - **THEN** Rvw opens the pull request review for the full worktree that contains `repo/subdir`.
 
 #### Scenario: Reject a bare directory argument
