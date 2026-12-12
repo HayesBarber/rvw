@@ -48,6 +48,19 @@ clipboard and paste them into your AI tool.
 
 > Rvw stores comments in memory. Copy your comments before you close the app window.
 
+### Optional agent skill
+
+The [Rvw skill](./skills/rvw/SKILL.md) helps your agent recognize and read
+copied review comments. To ask your agent to install it, copy this prompt
+into your agent conversation.
+
+```text
+Install the Rvw skill from https://github.com/HayesBarber/rvw/blob/main/skills/rvw/SKILL.md so you can use it in future conversations. Use the skill installation method for this agent.
+```
+
+For manual setup, copy the `skills/rvw` folder to a location where your agent
+loads skills. See your agent's setup instructions for that location.
+
 ## Configuration
 
 See the [Vim-style keybindings](./docs/configuration.md#built-in-bindings).
