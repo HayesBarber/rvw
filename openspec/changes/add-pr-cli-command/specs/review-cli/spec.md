@@ -34,9 +34,14 @@ The public `rvw pr NUMBER` command SHALL open a GitHub pull request review. It S
 - **WHEN** the user runs `rvw pr 123` in a worktree with access to pull request 123
 - **THEN** Rvw opens the review for pull request 123 in that worktree.
 
-#### Scenario: Reject an incomplete or invalid pull request command
+#### Scenario: Show brief usage when the pull request number is missing
 
-- **WHEN** the user omits `NUMBER` or supplies a value outside the accepted format or range
+- **WHEN** the user runs `rvw pr` without `NUMBER`
+- **THEN** Rvw reports the missing number, shows `rvw pr NUMBER` in a brief usage message on standard error, and exits with status 2 before it opens the app.
+
+#### Scenario: Reject an invalid pull request number
+
+- **WHEN** the user supplies a value outside the accepted format or range
 - **THEN** Rvw reports a usage error with exit status 2 before it opens the app.
 
 #### Scenario: Reject the former public option
