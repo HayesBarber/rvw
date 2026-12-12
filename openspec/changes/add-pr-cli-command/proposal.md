@@ -7,7 +7,7 @@ The public Rvw CLI handles all launch options in one parser. A command tree give
 ## What Changes
 
 - **BREAKING** Replace the public `rvw --pr NUMBER` option with `rvw pr NUMBER`.
-- **BREAKING** Replace the bare directory argument with the global `--directory DIR` option.
+- **BREAKING** Replace the bare directory argument with the global `-d DIR` or `--directory DIR` option.
 - Use `zli` to dispatch commands and generate help. Add separate modules for the root command, the `pr` command, and shared launch code.
 - Keep `rvw` as the default launch command. Define `--directory` and `--log-level` once as global options.
 - Update the CLI usage documentation and tests for the new command syntax.
