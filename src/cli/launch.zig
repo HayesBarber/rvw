@@ -1,6 +1,8 @@
 const std = @import("std");
+const zli = @import("zli");
 const config = @import("../config/config.zig");
 const default_executables = @import("../config/executables.zig").defaults;
+const log = @import("../log/log.zig");
 const last_commit = @import("../util/last_commit.zig");
 const pull_request = @import("../util/pull_request.zig");
 const worktree = @import("../util/repository.zig");
@@ -13,18 +15,39 @@ pub const Source = union(enum) {
     pr: u32,
 };
 
-pub const Request = struct {
+const Request = struct {
     directory: []const u8 = ".",
     log_level: ?[]const u8 = null,
     source: Source = .worktree,
 };
 
-pub const Result = enum { success, failure, invalid_review, unavailable_pr };
+pub fn runCommand(ctx: zli.CommandContext, source: Source) !void {
+    const directory = ctx.flag("directory", []const u8);
+    if (directory.len == 0) {
+        std.log.err("the directory cannot be empty", .{});
+        return error.InvalidUsage;
+    }
 
-pub fn run(io: std.Io, allocator: std.mem.Allocator, home: ?[]const u8, request: Request) Result {
+    const log_level = if (ctx.isFlagSet("log-level")) ctx.flag("log-level", []const u8) else null;
+    if (log_level) |value| {
+        if (log.Level.parse(value) == null) {
+            std.log.err("{s}", .{log.invalid_level_message});
+            return error.InvalidUsage;
+        }
+    }
+
+    const home = if (ctx.environ_map) |environ| environ.get("HOME") else null;
+    try run(ctx.io, ctx.allocator, home, .{
+        .directory = directory,
+        .log_level = log_level,
+        .source = source,
+    });
+}
+
+fn run(io: std.Io, allocator: std.mem.Allocator, home: ?[]const u8, request: Request) !void {
     var configuration = config.load(allocator, io, .{ .home = home }) catch |err| {
         std.log.err("unable to load user configuration: {t}", .{err});
-        return .failure;
+        return error.LaunchFailed;
     };
     defer configuration.deinit();
     if (configuration.snapshot.diagnostic) |diagnostic| {
@@ -34,7 +57,7 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, home: ?[]const u8, request:
 
     const directory = worktree.resolveRoot(io, allocator, request.directory, executables.git) catch |err| {
         std.log.err("{s} ({s})", .{ worktree.errorMessage(err), request.directory });
-        return .invalid_review;
+        return error.ReviewUnavailable;
     };
     defer allocator.free(directory);
     const range: ?[]const u8 = switch (request.source) {
@@ -42,11 +65,11 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, home: ?[]const u8, request:
         .range => |value| value,
         .last_commit => last_commit.resolveRange(io, allocator, directory, executables.git) catch |err| {
             std.log.err("{s}", .{last_commit.errorMessage(err)});
-            return .invalid_review;
+            return error.ReviewUnavailable;
         },
         .pr => |number| pull_request.resolveRange(io, allocator, directory, number, executables.git) catch |err| {
             std.log.err("{s}", .{pull_request.errorMessage(err)});
-            return .unavailable_pr;
+            return error.ReviewUnavailable;
         },
     };
     defer switch (request.source) {
@@ -56,9 +79,8 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, home: ?[]const u8, request:
     const pr = if (request.source == .pr) request.source.pr else null;
     launch(io, allocator, directory, range, pr, request.log_level, request.source == .interactive) catch |err| {
         std.log.err("unable to launch rvw: {t}", .{err});
-        return .failure;
+        return error.LaunchFailed;
     };
-    return .success;
 }
 
 fn launch(

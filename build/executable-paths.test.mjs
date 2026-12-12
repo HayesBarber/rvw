@@ -130,15 +130,14 @@ function runFailure(executable, args, env, cwd) {
   }
 }
 
-test('CLI interactive errors return status 2 and usage before configuration or GUI launch', () => {
+test('CLI interactive errors return status 2 before configuration or GUI launch', () => {
   const env = { ...process.env, HOME: '/rvw-no-home', PATH: '/rvw-no-tools' }
   for (const flag of ['-i', '--interactive']) {
     for (const source of [['-r', 'a..b'], ['--range', 'a..b'], ['-l'], ['--last-commit']]) {
       for (const args of [[flag, ...source], [...source, flag]]) {
         const result = spawnSync(cliExecutable, args, { env, encoding: 'utf8', timeout: 5000 })
         assert.equal(result.status, 2, JSON.stringify(args))
-        assert.match(result.stderr, /Use only one of --interactive, --range, and --last-commit/)
-        assert.match(result.stderr, /Usage: rvw/)
+        assert.match(result.stderr, /use only one of --interactive, --range, and --last-commit/)
         assert.doesNotMatch(result.stderr, /unable to launch|unable to load user configuration/)
       }
     }
@@ -171,7 +170,7 @@ test('CLI help, version, and usage errors require no worktree', async (t) => {
     assert.equal(result.stderr, '')
   }
   for (const [args, message] of [
-    [['pr'], /Missing pull request number\..*Usage: rvw pr NUMBER/s],
+    [['pr'], /Missing 1 positional argument.*Expected: NUMBER.*rvw pr --help/s],
     ...['', '0', '-1', 'abc', '4294967296'].map((value) => [['pr', value], /PR number must be a positive integer/]),
     [['--pr', '42'], /Unknown flag: --pr/],
     [['./repo'], /Unknown command: '\.\/repo'/],
@@ -179,7 +178,7 @@ test('CLI help, version, and usage errors require no worktree', async (t) => {
     [['--interactive', 'pr', '42'], /with the root command/],
     [['pr', '42', '--interactive'], /Unknown flag: --interactive/],
     [['--range', ''], /commit range cannot be empty/],
-    [['--range', 'a..b', '--last-commit'], /Use only one of/],
+    [['--range', 'a..b', '--last-commit'], /use only one of/],
     [['--log-level', 'bogus', 'pr', '42'], /log level/],
     [['pr', '42', '--log-level', 'bogus'], /log level/],
   ]) {
@@ -325,7 +324,9 @@ test('CLI resolves both last-commit revisions and PR refs with the selected Git 
     [['pr', '42', '--directory', nested, '--log-level', 'debug'], root],
   ]) {
     await writeFile(f.executables.git + '.calls', '')
-    assert.match(runFailure(cliExecutable, args, env, cwd), /unable to fetch PR head and merge refs/)
+    const stderr = runFailure(cliExecutable, args, env, cwd)
+    assert.match(stderr, /unable to fetch PR head and merge refs/)
+    assert.doesNotMatch(stderr, /Usage:/)
     const prCalls = await readFile(f.executables.git + '.calls', 'utf8')
     assert.ok(prCalls.startsWith('-C ' + nested + ' rev-parse --show-toplevel\n'))
     assert.ok(prCalls.includes('-C ' + root + ' remote get-url origin\n'))

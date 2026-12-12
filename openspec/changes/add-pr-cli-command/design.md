@@ -21,15 +21,15 @@
 
 Pin `zli` v7.1.0 in the Zig package manifest. Its release uses Zig 0.17.1 in CI and provides command registration, required and optional positional arguments, and generated help. A struct-based parser such as `zig-args` would give Rvw typed flags and subcommands. Rvw would still need to manage more of the help and dispatch code. [zli release](https://github.com/xcaeser/zli/releases/tag/v7.1.0) · [zig-args features](https://github.com/ikskuh/zig-args#features)
 
-`src/main.zig` passes `std.process.Init` to `src/cli/root.zig` and returns the exit status. `root.zig` defines the default command, registers `pr`, and sets up help and version. Register `--directory` and `--log-level` as persistent flags on the root. Subcommands inherit them. Use a shared function to read and validate the global options for launch commands. The default directory is the current directory.
+`src/main.zig` passes `std.process.Init` to `src/cli/root.zig` and returns the exit status. `root.zig` defines the default command, registers `pr`, and sets up help and version. Register `--directory` and `--log-level` as persistent flags on the root. Subcommands inherit them. Read and validate the global options in the shared command function in `launch.zig`. The default directory is the current directory.
 
-`src/cli/pr.zig` defines a required `NUMBER` as its only positional argument. Pass the number as text to the existing `pull_request.parseNumber` function so it keeps the positive decimal rule. Use the library's default handling for repeated flags. The root handler owns the root review source flags and rejects combinations that select different sources. All explicit directory paths use `--directory`, so the CLI can reserve bare words for subcommand names at the root.
+`src/cli/pr.zig` defines `NUMBER` as its only positional argument. Let `zli` enforce that it is required and show how to get help. Pass the number as text to the existing `pull_request.parseNumber` function so it keeps the positive decimal rule. Use the library's default handling for repeated flags. The root handler owns the root review source flags and rejects combinations that select different sources. All explicit directory paths use `--directory`, so the CLI can reserve bare words for subcommand names at the root.
 
 ### Share launch code in `src/cli/launch.zig`
 
 Use an Rvw launch request with a directory, an optional log level, and a tagged union for the review source. The union can represent the worktree, the interactive picker, a commit range, the last commit, or a pull request. One source per request prevents the launcher from receiving conflicting selections.
 
-Both handlers pass the request to `launch.zig`. It loads user configuration, resolves the canonical worktree with the configured Git executable, resolves the source, and opens the app. It supplies the resolved range and PR number to the app for a PR launch. Keep the process exit handling at the CLI boundary so help and argument errors can run without configuration or worktree access.
+Both handlers call the shared command function in `launch.zig`. It builds the request and passes it to the launcher. The launcher loads user configuration, resolves the canonical worktree with the configured Git executable, resolves the source, and opens the app. It supplies the resolved range and PR number to the app for a PR launch. Keep the process exit handling at the CLI boundary so help and argument errors can run without configuration or worktree access.
 
 ## Risks / Trade-offs
 

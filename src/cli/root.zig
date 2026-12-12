@@ -2,7 +2,6 @@ const std = @import("std");
 const zli = @import("zli");
 const build_options = @import("build_options");
 const launch = @import("launch.zig");
-const options = @import("options.zig");
 const pr = @import("pr.zig");
 
 pub fn run(init: std.process.Init) u8 {
@@ -93,10 +92,14 @@ fn openReview(ctx: zli.CommandContext) !void {
     const last_commit = ctx.flag("last-commit", bool);
     const has_range = ctx.isFlagSet("range");
     if ((interactive and (last_commit or has_range)) or (last_commit and has_range)) {
-        return options.usageError(ctx, "Use only one of --interactive, --range, and --last-commit.");
+        std.log.err("use only one of --interactive, --range, and --last-commit", .{});
+        return error.InvalidUsage;
     }
     const range = ctx.flag("range", []const u8);
-    if (has_range and range.len == 0) return options.usageError(ctx, "The commit range cannot be empty.");
+    if (has_range and range.len == 0) {
+        std.log.err("the commit range cannot be empty", .{});
+        return error.InvalidUsage;
+    }
 
     const source: launch.Source = if (interactive)
         .interactive
@@ -106,5 +109,5 @@ fn openReview(ctx: zli.CommandContext) !void {
         .{ .range = range }
     else
         .worktree;
-    try options.launchReview(ctx, source);
+    try launch.runCommand(ctx, source);
 }
