@@ -52,11 +52,13 @@ pub fn build(b: *std.Build) void {
     const test_step = b.step("test", "Run unit tests");
     test_step.dependOn(&run_tests.step);
 
+    const zli = b.dependency("zli", .{ .target = target, .optimize = optimize }).module("zli");
     const cli_tests = b.addTest(.{
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/main.zig"),
             .target = target,
             .optimize = optimize,
+            .imports = &.{.{ .name = "zli", .module = zli }},
         }),
     });
     cli_tests.root_module.addOptions("build_options", build_options);
@@ -68,6 +70,7 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path("src/main.zig"),
             .target = target,
             .optimize = optimize,
+            .imports = &.{.{ .name = "zli", .module = zli }},
         }),
     });
     cli_integration.root_module.addOptions("build_options", build_options);

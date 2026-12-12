@@ -8,6 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import test from 'node:test'
+import { stripVTControlCharacters } from 'node:util'
 
 assert.equal(process.argv.length, 4, 'pass the built server and CLI paths')
 const [serverExecutable, cliExecutable] = process.argv.slice(2).map((value) => path.resolve(value))
@@ -132,26 +133,61 @@ function runFailure(executable, args, env, cwd) {
 test('CLI interactive errors return status 2 and usage before configuration or GUI launch', () => {
   const env = { ...process.env, HOME: '/rvw-no-home', PATH: '/rvw-no-tools' }
   for (const flag of ['-i', '--interactive']) {
-    for (const source of [['-r', 'a..b'], ['--range', 'a..b'], ['-l'], ['--last-commit'], ['--pr', '42']]) {
+    for (const source of [['-r', 'a..b'], ['--range', 'a..b'], ['-l'], ['--last-commit']]) {
       for (const args of [[flag, ...source], [...source, flag]]) {
         const result = spawnSync(cliExecutable, args, { env, encoding: 'utf8', timeout: 5000 })
         assert.equal(result.status, 2, JSON.stringify(args))
-        assert.match(result.stderr, /--interactive \(-i\) cannot be combined/)
-        assert.match(result.stderr, /usage: rvw/)
+        assert.match(result.stderr, /Use only one of --interactive, --range, and --last-commit/)
+        assert.match(result.stderr, /Usage: rvw/)
         assert.doesNotMatch(result.stderr, /unable to launch|unable to load user configuration/)
       }
     }
-    for (const repeat of ['-i', '--interactive']) {
-      const result = spawnSync(cliExecutable, [flag, repeat], { env, encoding: 'utf8', timeout: 5000 })
-      assert.equal(result.status, 2)
-      assert.match(result.stderr, /--interactive \(-i\) may only be provided once/)
-      assert.match(result.stderr, /usage: rvw/)
-    }
-    for (const option of ['--help', '--version']) {
-      const result = spawnSync(cliExecutable, [flag, option], { env, encoding: 'utf8', timeout: 5000 })
-      assert.equal(result.status, 0)
-      assert.match(result.stdout, option === '--help' ? /-i \| --interactive/ : /^rvw /)
-    }
+  }
+})
+
+test('CLI help, version, and usage errors require no worktree', async (t) => {
+  const cwd = await mkdtemp(path.join(os.tmpdir(), 'rvw-usage-'))
+  t.after(() => rm(cwd, { recursive: true, force: true }))
+  const env = { ...process.env, HOME: '/rvw-no-home', PATH: '/rvw-no-tools' }
+  const run = (...args) => spawnSync(cliExecutable, args, { cwd, env, encoding: 'utf8', timeout: 5000 })
+  for (const flag of ['-h', '--help']) {
+    const root = run(flag)
+    assert.equal(root.status, 0)
+    assert.match(stripVTControlCharacters(root.stdout), /Available commands:\n\s+pr\s/)
+    assert.match(root.stdout, /-i, --interactive/)
+    assert.equal(root.stderr, '')
+    const pr = run('pr', flag)
+    assert.equal(pr.status, 0)
+    assert.match(pr.stdout, /Usage: rvw pr NUMBER/)
+    assert.match(pr.stdout, /--directory/)
+    assert.match(pr.stdout, /--log-level/)
+    assert.doesNotMatch(pr.stdout, /--interactive|--range|--last-commit/)
+    assert.equal(pr.stderr, '')
+  }
+  for (const flag of ['-v', '--version']) {
+    const result = run(flag)
+    assert.equal(result.status, 0)
+    assert.match(result.stdout, /^rvw \S+\n$/)
+    assert.equal(result.stderr, '')
+  }
+  for (const [args, message] of [
+    [['pr'], /Missing pull request number\..*Usage: rvw pr NUMBER/s],
+    ...['', '0', '-1', 'abc', '4294967296'].map((value) => [['pr', value], /PR number must be a positive integer/]),
+    [['--pr', '42'], /Unknown flag: --pr/],
+    [['./repo'], /Unknown command: '\.\/repo'/],
+    [['pr', '42', './repo'], /Too many positional arguments/],
+    [['--interactive', 'pr', '42'], /with the root command/],
+    [['pr', '42', '--interactive'], /Unknown flag: --interactive/],
+    [['--range', ''], /commit range cannot be empty/],
+    [['--range', 'a..b', '--last-commit'], /Use only one of/],
+    [['--log-level', 'bogus', 'pr', '42'], /log level/],
+    [['pr', '42', '--log-level', 'bogus'], /log level/],
+  ]) {
+    const result = run(...args)
+    assert.equal(result.status, 2, JSON.stringify(args))
+    assert.equal(result.stdout, '')
+    assert.match(result.stderr, message)
+    assert.doesNotMatch(result.stderr, /unable to launch|unable to load user configuration|outside a Git worktree/)
   }
 })
 
@@ -245,9 +281,9 @@ test('startup reports missing and non-executable configured Git without using PA
     await f.configure({ executables: { git: executable } })
     for (const [binary, args] of [
       [serverExecutable, ['serve', '--directory', f.repository]],
-      [cliExecutable, [f.repository]],
-      [cliExecutable, [f.repository, '--last-commit']],
-      [cliExecutable, [f.repository, '--pr', '42']],
+      [cliExecutable, ['--directory', f.repository]],
+      [cliExecutable, ['--directory', f.repository, '--last-commit']],
+      [cliExecutable, ['pr', '42', '--directory', f.repository]],
     ]) {
       assert.match(runFailure(binary, args, f.env), /Cannot run Git; check executables\.git/)
     }
@@ -261,7 +297,7 @@ test('CLI reports why the input directory cannot open a review', async (t) => {
     ['tracked.txt', /repository path is not a directory/],
     ['.git', /path is outside a Git worktree/],
   ]) {
-    const stderr = runFailure(cliExecutable, [path.join(f.repository, input)], f.env)
+    const stderr = runFailure(cliExecutable, ['--directory', path.join(f.repository, input)], f.env)
     assert.match(stderr, message)
     assert.doesNotMatch(stderr, /unable to launch/)
   }
@@ -278,17 +314,24 @@ test('CLI resolves both last-commit revisions and PR refs with the selected Git 
   await writeFile(f.executables.git, record + 'case "$*" in *\'^1\'*) exit 7;; esac\n' + delegate)
   const env = { ...f.env, PATH: '/rvw-no-tools' }
   assert.match(runFailure(cliExecutable, ['--last-commit'], env, nested), /cannot resolve the first parent/)
-  let calls = await readFile(f.executables.git + '.calls', 'utf8')
+  const calls = await readFile(f.executables.git + '.calls', 'utf8')
   assert.ok(calls.startsWith('-C ' + nested + ' rev-parse --show-toplevel\n'))
   assert.ok(calls.includes('-C ' + root + ' rev-parse --verify --end-of-options HEAD^{commit}\n'))
   assert.ok(calls.split('\n').some((line) => line.startsWith('-C ' + root + ' rev-parse') && line.endsWith('^1')))
-  await writeFile(f.executables.git + '.calls', '')
   await writeFile(f.executables.git, record + 'case "$*" in *\'fetch --atomic\'*) exit 7;; esac\n' + delegate)
-  assert.match(runFailure(cliExecutable, [nested, '--pr', '42'], env), /unable to fetch PR head and merge refs/)
-  calls = await readFile(f.executables.git + '.calls', 'utf8')
-  assert.ok(calls.startsWith('-C ' + nested + ' rev-parse --show-toplevel\n'))
-  assert.ok(calls.includes('-C ' + root + ' remote get-url origin\n'))
-  assert.ok(calls.includes('-C ' + root + ' fetch --atomic origin '))
+  for (const [args, cwd] of [
+    [['pr', '42'], nested],
+    [['--directory', nested, '--log-level', 'debug', 'pr', '42'], root],
+    [['pr', '42', '--directory', nested, '--log-level', 'debug'], root],
+  ]) {
+    await writeFile(f.executables.git + '.calls', '')
+    assert.match(runFailure(cliExecutable, args, env, cwd), /unable to fetch PR head and merge refs/)
+    const prCalls = await readFile(f.executables.git + '.calls', 'utf8')
+    assert.ok(prCalls.startsWith('-C ' + nested + ' rev-parse --show-toplevel\n'))
+    assert.ok(prCalls.includes('-C ' + root + ' remote get-url origin\n'))
+    assert.ok(prCalls.includes('-C ' + root + ' fetch --atomic origin '))
+    assert.ok(prCalls.includes('refs/pull/42/head'))
+  }
 })
 
 test('HTTP duplicate reloads replace once and failed construction retains the current review', async (t) => {

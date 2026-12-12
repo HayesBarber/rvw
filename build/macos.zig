@@ -62,12 +62,14 @@ fn addAppArtifacts(context: Context) AppArtifacts {
     const align_library = b.addSystemCommand(&.{ "node", "build/align-static-archive.mjs" });
     align_library.addFileArg(library.getEmittedBin());
     const aligned_library = align_library.addOutputFileArg("librvw_macos.a");
+    const zli = b.dependency("zli", .{ .target = target, .optimize = context.optimize }).module("zli");
     const cli = b.addExecutable(.{
         .name = "rvw",
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/main.zig"),
             .target = target,
             .optimize = context.optimize,
+            .imports = &.{.{ .name = "zli", .module = zli }},
         }),
     });
     cli.root_module.addOptions("build_options", context.build_options);

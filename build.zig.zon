@@ -4,6 +4,10 @@
     .fingerprint = 0x1f305fc3a094ab6a,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
+        .zli = .{
+            .url = "git+https://github.com/xcaeser/zli#d0edefd6c81d51c510bd8ae591ff024efee7ac4d",
+            .hash = "zli-7.1.0-LeUjpgQZAQCMktUS2JV2U01noOOweTI6ruanCWSr3Ub6",
+        },
         .httpz = .{
             .url = "git+https://github.com/karlseguin/http.zig#1bb71ff128a044b1645df91046473c38abbf965c",
             .hash = "httpz-0.0.0-PNVzrFNMCQBySpfunggKlQQoD_FvF3yADlqg3xfbdX8p",
