@@ -25,8 +25,7 @@ brew install --cask HayesBarber/tap/rvw
 ## Usage
 
 Run `rvw` from the root or any subdirectory of a Git worktree to review the full
-worktree. Run `rvw pr 123` to review pull request 123. Use `--directory DIR` to
-select a directory in a different worktree.
+worktree.
 
 ```bash
 rvw [--directory DIR] [--log-level LEVEL] [-i | -r RANGE | -l]
