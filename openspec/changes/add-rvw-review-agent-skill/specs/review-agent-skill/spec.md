@@ -33,14 +33,19 @@ The skill MUST give a brief description of the export layout, including the revi
 
 ### Requirement: User sets the requested action
 
-The skill MUST use the user's surrounding request and any configured intro or outro text to determine the requested action. The skill MUST leave the action and response process to the user.
+The skill MUST use the surrounding conversation, the comments, and any configured intro or outro text to understand the user's request. The skill MUST leave the action and response process to the user.
 
 #### Scenario: Configured text and the surrounding request provide instructions
 
 - **WHEN** the user asks for an assessment, the intro asks for answers to the review questions, and the outro specifies a response format
 - **THEN** the skill treats those instructions as the request
 
+#### Scenario: A comment requests a change
+
+- **WHEN** the conversation gives context for the review and a comment asks for a change
+- **THEN** the skill uses the conversation to interpret the request in the comment
+
 #### Scenario: The user supplies no action
 
-- **WHEN** the user pastes an export with no intro, outro, or surrounding request that specifies an action
+- **WHEN** the user pastes an export and neither the export nor the surrounding conversation specifies an action
 - **THEN** the skill leaves the action unspecified
