@@ -12,15 +12,21 @@ rules:
 operations:
   apply:
     guidance:
-      - Use a feature branch. Create a branch before the first commit if the current branch is the default branch.
+      - Reuse the feature branch for this change. If the change has no feature branch, create one before the first implementation commit.
       - Commit only files that belong to the change. Preserve unrelated user edits.
-      - Report each commit hash, its purpose, and its checks so the user can review with rvw -l. Continue unless the user requests review pauses.
+      - Report each commit hash, its purpose, and its checks. Continue unless the user requests review pauses.
   archive:
     guidance:
       - Keep the archive and any main spec updates on the change branch so they can be reviewed in the same PR.
 
 lifecycle:
   actions:
+    prepare-planning-branch:
+      title: Prepare the planning branch
+      instructions: |
+        Before creating the OpenSpec change, create or reuse a feature branch that follows the repository's branch naming convention.
+        After the planning artifacts are written and validated, commit them together and report the commit hash.
+        After each round of review feedback, commit the planning edits on the same branch and report the new commit hash.
     open-draft-pr:
       title: Create or update the draft PR
       instructions: |
@@ -38,6 +44,9 @@ lifecycle:
         Mark that open PR ready for review if it is a draft. Leave an already ready PR ready.
         Stop before merging.
   triggers:
+    - on: change.create.before
+      action: prepare-planning-branch
+      mode: auto
     - on: change.apply.completed
       action: open-draft-pr
       mode: auto
