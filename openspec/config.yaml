@@ -27,7 +27,6 @@ lifecycle:
         Before creating the OpenSpec change, create or reuse a feature branch that follows the repository's branch naming convention.
         After the planning artifacts are written and validated, commit them together and report the commit hash.
         After each round of review feedback, commit the planning edits on the same branch and report the new commit hash.
-        Keep planning commits local until apply.
     open-draft-pr:
       title: Create or update the draft PR
       instructions: |
