@@ -19,7 +19,7 @@ Each comment section appears only when it has comments. In `config.json`, `comme
 
 ## Follow the user's request
 
-Use the surrounding conversation and any configured intro or outro to understand what the user wants. Read each comment in that context. A comment can ask a question, request a change, or give context. If the user gives no action, leave it open.
+Use the surrounding conversation, the comments, and any configured intro or outro to understand the user's request. If the user specifies no action, leave it open.
 
 ## Example
 
@@ -28,7 +28,7 @@ This export reviews pull request #42 in the `example` repository. It has a confi
 ```markdown
 # Reviewing example: PR #42
 
-Here are my review comments.
+Here are my notes on this change.
 
 ## Comment Types
 

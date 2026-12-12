@@ -29,7 +29,7 @@ A repository file lets the project maintain the skill with the export format. Ho
 
 Use the `# Reviewing <repository>: <source>` heading and the comment section headings together as recognition cues. The user's identification of the text as Rvw output can also supply context. Use one short example to show review, file, and line comments. Explain that each comment section appears when it has comments. Identify `Comment Types` as an optional section where the export provides descriptions for any number of configured types.
 
-Explain `old` and `new` as file versions in line locations. The surrounding conversation and configured intro and outro can guide how the agent uses the comments. A comment can contain its own request or provide context for the review.
+Explain `old` and `new` as file versions in line locations. Use the surrounding conversation, the comments, and any configured intro or outro to understand the user's request.
 
 ## Risks / Trade-offs
 
