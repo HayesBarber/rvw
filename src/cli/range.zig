@@ -12,18 +12,23 @@ pub fn normalize(allocator: std.mem.Allocator, value: []const u8) error{ Invalid
     const prefix = "compare/";
     if (!std.mem.startsWith(u8, path, prefix)) return error.InvalidGitHubUrl;
     const comparison = path[prefix.len..];
-    const base, const after_separator = std.mem.cut(u8, comparison, "..") orelse return error.InvalidGitHubUrl;
-    const head = if (std.mem.startsWith(u8, after_separator, ".")) after_separator[1..] else after_separator;
+    const base, const head = std.mem.cut(u8, comparison, "...") orelse
+        std.mem.cut(u8, comparison, "..") orelse return error.InvalidGitHubUrl;
     if (base.len == 0 or head.len == 0) return error.InvalidGitHubUrl;
 
     var range: std.ArrayList(u8) = .empty;
     defer range.deinit(allocator);
     try appendEndpoint(allocator, &range, base);
-    if (std.mem.endsWith(u8, range.items, ".")) return error.InvalidGitHubUrl;
+    const base_end = range.items.len;
     try range.appendSlice(allocator, "..");
     const head_start = range.items.len;
     try appendEndpoint(allocator, &range, head);
-    if (range.items[head_start] == '.') return error.InvalidGitHubUrl;
+
+    // A dot next to the separator would turn the result into a three-dot range.
+    const decoded_base = range.items[0..base_end];
+    const decoded_head = range.items[head_start..];
+    if (std.mem.endsWith(u8, decoded_base, ".") or std.mem.startsWith(u8, decoded_head, "."))
+        return error.InvalidGitHubUrl;
     return try range.toOwnedSlice(allocator);
 }
 
@@ -34,11 +39,11 @@ fn appendEndpoint(allocator: std.mem.Allocator, range: *std.ArrayList(u8), encod
         var byte = encoded[offset];
         offset += 1;
         if (byte == '%') {
+            // A percent escape contains two hex digits, for example %2F for '/'.
             if (encoded.len - offset < 2) return error.InvalidGitHubUrl;
-            const high = std.fmt.charToDigit(encoded[offset], 16) catch return error.InvalidGitHubUrl;
-            const low = std.fmt.charToDigit(encoded[offset + 1], 16) catch return error.InvalidGitHubUrl;
-            byte = (high << 4) | low;
-            offset += 2;
+            const hex_digits = encoded[offset..][0..2];
+            _ = std.fmt.hexToBytes(std.mem.asBytes(&byte), hex_digits) catch return error.InvalidGitHubUrl;
+            offset += hex_digits.len;
         }
         if (std.ascii.isControl(byte)) return error.InvalidGitHubUrl;
         try range.append(allocator, byte);

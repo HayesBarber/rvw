@@ -39,8 +39,10 @@ fn parseTarget(value: []const u8) error{InvalidPr}!u32 {
     if (std.mem.indexOf(u8, value, "://") == null) return pull_request.parseNumber(value);
     const path = github_url.repositoryPath(value) catch return error.InvalidPr;
     var segments = std.mem.splitScalar(u8, path, '/');
-    if (!std.mem.eql(u8, segments.next() orelse return error.InvalidPr, "pull")) return error.InvalidPr;
-    return pull_request.parseNumber(segments.next() orelse return error.InvalidPr);
+    const route = segments.next() orelse return error.InvalidPr;
+    if (!std.mem.eql(u8, route, "pull")) return error.InvalidPr;
+    const number = segments.next() orelse return error.InvalidPr;
+    return pull_request.parseNumber(number);
 }
 
 test "PR targets accept numbers and GitHub pull request links" {
