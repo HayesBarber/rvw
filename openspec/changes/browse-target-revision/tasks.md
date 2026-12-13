@@ -2,7 +2,7 @@
 
 ## 1. Read the target commit
 
-- [ ] 1.1 Use the diff provider's resolved target to build the commit-based file list and read blobs on demand. Keep the worktree providers for working tree reviews. Test both list requests, target text for a file unchanged by the comparison, paths absent from the target, special characters in paths, and unavailable content. Test a moving target ref and successful and failed replacement, including the PR review path. Run `zig build test`. Commit the change with this checkbox update.
+- [x] 1.1 Use the diff provider's resolved target to build the commit-based file list and read blobs on demand. Keep the worktree providers for working tree reviews. Test both list requests, target text for a file unchanged by the comparison, paths absent from the target, special characters in paths, and unavailable content. Test a moving target ref and successful and failed replacement, including the PR review path. Run `zig build test`. Commit the change with this checkbox update.
 
 ## 2. Show target and deleted paths in the app
 

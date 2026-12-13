@@ -7,6 +7,7 @@ const file = @import("../file/filesystem.zig");
 const gitignore = @import("../filetree/gitignore.zig");
 const walk = @import("../filetree/walk.zig");
 const review = @import("interface.zig");
+const CommitFiles = @import("commit_files.zig").CommitFiles;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -24,9 +25,16 @@ pub const GitReviewProvider = struct {
 
     const Snapshot = struct {
         git: diff.GitProvider,
-        all_files: walk.WalkFileTreeProvider,
-        visible_files: gitignore.GitignoreFileTreeProvider,
-        files: file.FilesystemFileProvider,
+        browsing: union(enum) {
+            commit: CommitFiles,
+            worktree: WorktreeFiles,
+        },
+
+        const WorktreeFiles = struct {
+            all_files: walk.WalkFileTreeProvider,
+            visible_files: gitignore.GitignoreFileTreeProvider,
+            files: file.FilesystemFileProvider,
+        };
 
         fn init(allocator: Allocator, io: Io, path: []const u8, comparison: diff.Comparison, pr: ?u32, executable: []const u8) !*Snapshot {
             const snapshot = try allocator.create(Snapshot);
@@ -34,23 +42,35 @@ pub const GitReviewProvider = struct {
 
             snapshot.git = try diff.GitProvider.initAtRoot(allocator, io, path, comparison, pr, executable);
             errdefer snapshot.git.deinit();
-            snapshot.all_files = try walk.WalkFileTreeProvider.init(allocator, io, path);
-            errdefer snapshot.all_files.deinit();
-            snapshot.visible_files = try gitignore.GitignoreFileTreeProvider.init(allocator, io, path, executable);
-            errdefer snapshot.visible_files.deinit();
-            snapshot.files = try file.FilesystemFileProvider.init(
+            if (snapshot.git.target_commit) |target| {
+                snapshot.browsing = .{ .commit = try CommitFiles.init(allocator, io, snapshot.git.repository_root, target, executable) };
+                return snapshot;
+            }
+
+            snapshot.browsing = .{ .worktree = undefined };
+            const local = &snapshot.browsing.worktree;
+            local.all_files = try walk.WalkFileTreeProvider.init(allocator, io, path);
+            errdefer local.all_files.deinit();
+            local.visible_files = try gitignore.GitignoreFileTreeProvider.init(allocator, io, path, executable);
+            errdefer local.visible_files.deinit();
+            local.files = try file.FilesystemFileProvider.init(
                 allocator,
                 io,
                 path,
-                snapshot.all_files.interface(),
+                local.all_files.interface(),
             );
             return snapshot;
         }
 
         fn deinit(self: *Snapshot, allocator: Allocator) void {
-            self.files.deinit();
-            self.visible_files.deinit();
-            self.all_files.deinit();
+            switch (self.browsing) {
+                .commit => |*committed| committed.deinit(),
+                .worktree => |*local| {
+                    local.files.deinit();
+                    local.visible_files.deinit();
+                    local.all_files.deinit();
+                },
+            }
             self.git.deinit();
             allocator.destroy(self);
         }
@@ -116,17 +136,26 @@ pub const GitReviewProvider = struct {
 
     fn getFiles(context: *anyopaque, io: Io) ![]const []const u8 {
         const self: *GitReviewProvider = @ptrCast(@alignCast(context));
-        return self.active.all_files.interface().getFiles(io);
+        return switch (self.active.browsing) {
+            .commit => |committed| committed.paths,
+            .worktree => |*local| local.all_files.interface().getFiles(io),
+        };
     }
 
     fn getFilesNotIgnored(context: *anyopaque, io: Io) ![]const []const u8 {
         const self: *GitReviewProvider = @ptrCast(@alignCast(context));
-        return self.active.visible_files.interface().getFiles(io);
+        return switch (self.active.browsing) {
+            .commit => |committed| committed.paths,
+            .worktree => |*local| local.visible_files.interface().getFiles(io),
+        };
     }
 
     fn getFile(context: *anyopaque, io: Io, path: []const u8) !model.FileContent {
         const self: *GitReviewProvider = @ptrCast(@alignCast(context));
-        return self.active.files.interface().getFile(io, path);
+        return switch (self.active.browsing) {
+            .commit => |*committed| committed.getFile(io, path),
+            .worktree => |*local| local.files.interface().getFile(io, path),
+        };
     }
 
     fn reload(context: *anyopaque, io: Io) !void {
@@ -223,8 +252,85 @@ test "selected Git handles every review stage and remains selected on reload" {
     try std.testing.expectEqualStrings("head\n", committed.content.diff.newFile.?.contents);
     const range_calls = try repository.temporary.dir.readFileAlloc(io, ".git/tools with spaces/custom git.range-calls", allocator, .unlimited);
     defer allocator.free(range_calls);
-    // Root discovery, both revisions, metadata, both contents, visible files.
+    // Root discovery, both revisions, diff metadata and contents, target tree.
     try std.testing.expectEqual(@as(usize, 7), std.mem.count(u8, range_calls, "\n"));
+    try std.testing.expect(std.mem.indexOf(u8, range_calls, " ls-tree ") != null);
+    const ordinary = try ranged.interface().getFile(io, "file.txt");
+    try std.testing.expectEqualStrings("head\n", ordinary.file.file.contents);
+}
+
+test "range browsing pins target paths and file contents until reload" {
+    const Repository = @import("../../testing/repository.zig").Repository;
+    const allocator = std.testing.allocator;
+    const io = std.testing.io;
+    var repository = try Repository.init(allocator);
+    defer repository.deinit();
+    try repository.write(".gitignore", "ignored.txt\n");
+    try repository.write("stable.txt", "committed\n");
+    try repository.write("deleted.txt", "base side\n");
+    try repository.commit("base");
+    try repository.git(&.{ "branch", "review-base" });
+    try repository.temporary.dir.deleteFile(io, "deleted.txt");
+    const special_path = "nested/a space\tand\nnewline.txt";
+    try repository.write(special_path, "target only\n");
+    try repository.write("binary.txt", "binary\x00data");
+    try repository.write("encoding.txt", "\xff");
+    try repository.temporary.dir.symLink(io, "stable.txt", "link.txt", .{});
+    try repository.commit("target");
+    try repository.git(&.{ "branch", "review-target" });
+    try repository.write("next.txt", "next target\n");
+    try repository.commit("next");
+    try repository.git(&.{ "branch", "review-next" });
+    try repository.git(&.{ "checkout", "--quiet", "--detach", "review-base" });
+    try repository.write("local-only.txt", "local tracked\n");
+    try repository.commit("local");
+    try repository.write("stable.txt", "local edit\n");
+    try repository.write("untracked.txt", "local untracked\n");
+    try repository.write("ignored.txt", "local ignored\n");
+    const executable = try repository.writeExecutable(".git/custom git",
+        \\#!/bin/sh
+        \\case "$*" in
+        \\  *' ls-tree '*) [ ! -f "$0.fail" ] || exit 7;;
+        \\esac
+        \\exec git "$@"
+        \\
+    );
+    defer allocator.free(executable);
+    var provider = try GitReviewProvider.init(allocator, io, repository.root, "review-base..review-target", null, executable);
+    defer provider.deinit();
+    const reviews = provider.interface();
+    const all = try reviews.getFiles(io);
+    const visible = try reviews.getFilesNotIgnored(io);
+    try std.testing.expectEqual(all.ptr, visible.ptr);
+    try std.testing.expectEqual(@as(usize, 6), all.len);
+    for ([_][]const u8{ ".gitignore", "stable.txt", special_path, "binary.txt", "encoding.txt", "link.txt" }) |expected| {
+        const found = for (all) |path| {
+            if (std.mem.eql(u8, path, expected)) break true;
+        } else false;
+        try std.testing.expect(found);
+    }
+    for ([_][]const u8{ "deleted.txt", "local-only.txt", "untracked.txt", "ignored.txt" }) |absent| {
+        try std.testing.expectError(error.UnknownFile, reviews.getFile(io, absent));
+    }
+    try std.testing.expectEqualStrings("committed\n", (try reviews.getFile(io, "stable.txt")).file.file.contents);
+    try std.testing.expectEqualStrings("target only\n", (try reviews.getFile(io, special_path)).file.file.contents);
+    try std.testing.expectEqual(.binary, (try reviews.getFile(io, "binary.txt")).unavailable.reason);
+    try std.testing.expectEqual(.invalid_utf8, (try reviews.getFile(io, "encoding.txt")).unavailable.reason);
+    try std.testing.expectEqual(.symlink, (try reviews.getFile(io, "link.txt")).unavailable.reason);
+
+    const original = try reviews.getDiffOverview(io);
+    const deletion = try reviews.getFileDiff(io, original.id, "deleted.txt");
+    try std.testing.expectEqualStrings("base side\n", deletion.content.diff.oldFile.?.contents);
+    try repository.git(&.{ "branch", "-f", "review-target", "review-next" });
+    try std.testing.expectError(error.UnknownFile, reviews.getFile(io, "next.txt"));
+    try repository.write(".git/custom git.fail", "");
+    try std.testing.expectError(error.GitCommandFailed, reviews.reload(io));
+    try std.testing.expectEqualStrings(original.id, (try reviews.getDiffOverview(io)).id);
+    try std.testing.expectEqualStrings("committed\n", (try reviews.getFile(io, "stable.txt")).file.file.contents);
+    try repository.temporary.dir.deleteFile(io, ".git/custom git.fail");
+    try reviews.reload(io);
+    try std.testing.expectEqualStrings("next target\n", (try reviews.getFile(io, "next.txt")).file.file.contents);
+    try std.testing.expectEqual(@as(usize, 7), (try reviews.getFiles(io)).len);
 }
 
 test "selected Git failures at each review stage do not use another executable" {

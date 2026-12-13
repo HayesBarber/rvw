@@ -278,9 +278,16 @@ test "PR sessions fetch current refs with configured Git and reject stale refs o
     const first_file = (try first.core.dispatch(.{ .get_file_diff = .{ .diff_id = first_overview.id, .path = "file.txt" } })).file_diff;
     try std.testing.expectEqualStrings("base\n", first_file.content.diff.oldFile.?.contents);
     try std.testing.expectEqualStrings("first\n", first_file.content.diff.newFile.?.contents);
+    const first_paths = (try first.core.dispatch(.get_files)).files;
+    try std.testing.expectEqual(@as(usize, 1), first_paths.len);
+    try std.testing.expectEqualStrings("file.txt", first_paths[0]);
+    const first_ordinary = try first.core.dispatch(.{ .get_file = .{ .path = "file.txt" } });
+    defer first_ordinary.deinit();
+    try std.testing.expectEqualStrings("first\n", first_ordinary.file.content.file.file.contents);
     // A force push changes the head without extending the previous head.
     try remote.git(&.{ "checkout", "--quiet", "--detach", base });
     try remote.write("file.txt", "rewritten\n");
+    try remote.write("remote-only.txt", "second PR head\n");
     try remote.commit("rewritten head");
     try remote.git(&.{ "update-ref", "refs/pull/100/head", "HEAD" });
     try remote.git(&.{ "update-ref", "refs/pull/100/merge", "HEAD" });
@@ -291,6 +298,9 @@ test "PR sessions fetch current refs with configured Git and reject stale refs o
     try std.testing.expect(!std.mem.eql(u8, first_overview.id, overview.id));
     const file = (try second.core.dispatch(.{ .get_file_diff = .{ .diff_id = overview.id, .path = "file.txt" } })).file_diff;
     try std.testing.expectEqualStrings("rewritten\n", file.content.diff.newFile.?.contents);
+    const second_paths = (try second.core.dispatch(.get_files_not_ignored)).files;
+    try std.testing.expectEqual(@as(usize, 2), second_paths.len);
+    try std.testing.expectEqualStrings("remote-only.txt", second_paths[1]);
     const calls = try local.temporary.dir.readFileAlloc(io, ".git/custom git.calls", allocator, .unlimited);
     defer allocator.free(calls);
     const fetch = try std.fmt.allocPrint(allocator, "-C {s} fetch --atomic origin", .{local.root});
@@ -299,6 +309,9 @@ test "PR sessions fetch current refs with configured Git and reject stale refs o
     try local.git(&.{ "remote", "set-url", "origin", "/nonexistent/rvw-test-remote" });
     try std.testing.expectError(error.PullRequestUnavailable, second.recreate(io, null));
     try std.testing.expectEqualStrings(overview.id, (try second.core.dispatch(.get_diff_overview)).diff_overview.id);
+    const retained = try second.core.dispatch(.{ .get_file = .{ .path = "remote-only.txt" } });
+    defer retained.deinit();
+    try std.testing.expectEqualStrings("second PR head\n", retained.file.content.file.file.contents);
 }
 
 fn testOptions(directory: []const u8, source: model.DiffSource) Options {
