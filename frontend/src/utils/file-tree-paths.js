@@ -12,7 +12,7 @@ function collectDirectories(paths) {
   return directories
 }
 
-/** Maps repository paths to rows, with separate labels for conflicting deletions. */
+/** Maps repository paths to rows. Pierre shows the Git status for each row. */
 export function fileTreePaths(files) {
   const paths = new Map(files.map(({ path }) => [path, path]))
   const deleted = files.filter((file) => file.status === 'deleted')
@@ -38,9 +38,12 @@ export function fileTreePaths(files) {
 
     const directory = path.slice(0, directoryEnd)
     const name = path.slice(directoryEnd).split('/').join(' › ')
-    let rowPath = `${directory}${name} (deleted)`
-    for (let number = 2; occupied.has(rowPath); number++) {
-      rowPath = `${directory}${name} (deleted ${number})`
+    // Pierre requires distinct paths for files and folders.
+    const label = `${directory}${name}`
+    let rowPath = label
+    for (let number = 1; occupied.has(rowPath); number++) {
+      const suffix = number === 1 ? 'file' : `file ${number}`
+      rowPath = `${label} (${suffix})`
     }
     occupied.add(rowPath)
     paths.set(path, rowPath)

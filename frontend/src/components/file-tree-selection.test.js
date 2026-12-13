@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { FileTree } from '@pierre/trees'
+import { FileTree, preloadFileTree } from '@pierre/trees'
 import { orderedFilePaths } from '../actions/file-navigation-actions.js'
 import { TreeMode } from '../app/workspace.js'
 import { createFilesModeEntries, includeSelectedFile, selectVisibleFiles } from '../review/review-session.js'
@@ -66,7 +66,7 @@ test('Files and Changes keep deleted rows selectable across file and directory c
     ],
   }
   const files = createFilesModeEntries(overview, [
-    'config/defaults.json', 'src/item', 'src/new.txt', 'config (deleted)', 'unchanged.txt',
+    'config/defaults.json', 'src/item', 'src/new.txt', 'config (file)', 'unchanged.txt',
   ])
 
   for (const mode of [TreeMode.FILES, TreeMode.CHANGES]) {
@@ -80,9 +80,18 @@ test('Files and Changes keep deleted rows selectable across file and directory c
     assert.equal(model.getItem('src/item').isDirectory(), false)
     assert.equal(model.getItem('former/old.txt'), null)
     assert.equal(rowsByPath.get('src/new.txt'), 'src/new.txt')
-    assert.equal(rowsByPath.get('config'), mode === TreeMode.FILES ? 'config (deleted 2)' : 'config (deleted)')
-    assert.equal(rowsByPath.get('src/item/settings.txt'), 'src/item › settings.txt (deleted)')
+    const configRow = mode === TreeMode.FILES ? 'config (file 2)' : 'config (file)'
+    assert.equal(rowsByPath.get('config'), configRow)
+    assert.equal(rowsByPath.get('src/item/settings.txt'), 'src/item › settings.txt')
     assert.deepEqual(new Set(orderedFilePaths(entries)), new Set(entries.map(({ path }) => path)))
+
+    const { shadowHtml } = preloadFileTree({
+      paths: [...pathsByRow.keys()],
+      gitStatus: [{ path: configRow, status: 'deleted' }],
+    })
+    const configTag = shadowHtml.match(/<button\b[^>]*>/g)
+      .find((tag) => tag.includes(`data-item-path="${configRow}"`))
+    assert.ok(configTag?.includes('data-item-git-status="deleted"'))
 
     for (const path of ['config', 'src/item/settings.txt', 'former/folder/deleted.txt']) {
       const row = rowsByPath.get(path)
