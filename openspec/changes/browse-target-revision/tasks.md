@@ -6,7 +6,7 @@
 
 ## 2. Show target and deleted paths in the app
 
-- [ ] 2.1 Use target paths and deletions for both finder modes. Test that a deletion opens its diff and a rename matches only its new path. Test membership during loading and after reload and verify the existing worktree merge. Update the all-files finder title and the file finder entries in `docs/configuration.md`. Run `npm test --prefix frontend`. Commit the change with this checkbox update.
+- [x] 2.1 Use target paths and deletions for both finder modes. Test that a deletion opens its diff and a rename matches only its new path. Test membership during loading and after reload and verify the existing worktree merge. Update the all-files finder title and the file finder entries in `docs/configuration.md`. Run `npm test --prefix frontend`. Commit the change with this checkbox update.
 - [ ] 2.2 Use target paths and deletions in the Files tree. Test the deletion status and diff, the single entry for a rename at its new path, and selection from a deleted directory. Test both directions of a file and directory path conflict and verify that Changes still opens each diff. Run `npm test --prefix frontend`. Commit the change with this checkbox update.
 
 ## 3. Verify browsing through the app

@@ -34,8 +34,8 @@ Rvw uses a Vim-style keymap for navigation and actions.
 | `item.previous` | `[ b` | Move to the previous file, mode, etc. |
 | `file.history.back` | `<C-o>` | Open the previous available file in navigation history. |
 | `file.history.forward` | `<C-i>` | Open the next available file in navigation history. |
-| `file_finder.open` | `<C-p>`, `<D-p>`, `<leader> f` | Open the file finder. It respects `.gitignore`: tracked files plus untracked files git does not ignore. |
-| `file_finder.open.all` | `<leader> F` | Open the file finder listing every file, including git-ignored ones. |
+| `file_finder.open` | `<C-p>`, `<D-p>`, `<leader> f` | Find tracked files and untracked files that Git does not ignore in a working tree review. In a commit-based review, find target files and deletions from the comparison. |
+| `file_finder.open.all` | `<leader> F` | Also find local ignored files in a working tree review. In a commit-based review, find the same paths as the default file finder. |
 | `codebase_search.open` | `<leader> /` | Codebase text search across the opened directory, including unchanged files, with ignore rules applied. |
 | `codebase_search.open.all` | `<leader> ?` | Codebase text search across the opened directory, including unchanged and ignored files. |
 | `diff.expand.toggle` | `<leader> e` | Expand all unchanged regions in the active diff; repeat to restore collapsed context. |

@@ -105,7 +105,7 @@ export default function App({ onRetryStartup, openPickerOnLaunch = false } = {})
     fileDiff,
     fileError,
     fileLoading,
-    filesModeEntries,
+    allFilesFinderEntries,
     navigateFile,
     notIgnoredFilesEntries,
     notIgnoredFilesRequest,
@@ -344,7 +344,7 @@ export default function App({ onRetryStartup, openPickerOnLaunch = false } = {})
       {workspace.finderOpen && (
         <FileFinder
           files={workspace.finderMode === FinderMode.ALL
-            ? filesModeEntries
+            ? allFilesFinderEntries
             : notIgnoredFilesEntries}
           status={workspace.finderMode === FinderMode.ALL
             ? allFilesRequest.status
@@ -355,7 +355,7 @@ export default function App({ onRetryStartup, openPickerOnLaunch = false } = {})
           onRetry={workspace.finderMode === FinderMode.ALL
             ? allFilesRequest.load
             : notIgnoredFilesRequest.load}
-          title={workspace.finderMode === FinderMode.ALL
+          title={workspace.finderMode === FinderMode.ALL && overview.source.kind === 'working-tree'
             ? 'Find any file including ignored'
             : 'Find a file'}
           onOpen={handleFinderOpen}

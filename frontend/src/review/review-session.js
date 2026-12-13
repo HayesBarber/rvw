@@ -20,11 +20,15 @@ import { RequestStatus } from './request-state.js'
 import { useReloadReview } from './reload-request.js'
 import { useReviewFile } from './selected-file-request.js'
 
-export function createFilesModeEntries(overview, repositoryPaths) {
+export function createFilesModeEntries(overview, repositoryPaths, pathsReady = true) {
   if (!overview) return []
   const changedByPath = new Map(overview.files.map((file) => [file.path, file]))
   const paths = new Set(repositoryPaths)
-  for (const file of overview.files) paths.add(file.path)
+  const source = overview.source?.kind
+  const targetPathsReady = pathsReady && (source === 'commit-range' || source === 'pull-request')
+  for (const file of overview.files) {
+    if (!targetPathsReady || file.status === 'deleted') paths.add(file.path)
+  }
   return [...paths]
     .sort((left, right) => left.localeCompare(right))
     .map((path) => changedByPath.get(path) ?? {
@@ -102,18 +106,19 @@ export function useReviewSession({ workspace, dispatchWorkspace }) {
     () => new Set(overview?.files.map((file) => file.path) ?? []),
     [overview],
   )
+  const allFilesFinderEntries = useMemo(
+    () => createFilesModeEntries(overview, allFilesRequest.data, allFilesRequest.status === RequestStatus.SUCCESS),
+    [allFilesRequest.data, allFilesRequest.status, overview],
+  )
   const filesModeEntries = useMemo(
-    () => {
-      const entries = createFilesModeEntries(overview, allFilesRequest.data)
-      return allFilesRequest.status === RequestStatus.SUCCESS
-        ? entries
-        : includeSelectedFile(entries, workspace.selectedPath)
-    },
-    [allFilesRequest.data, allFilesRequest.status, overview, workspace.selectedPath],
+    () => allFilesRequest.status === RequestStatus.SUCCESS
+      ? allFilesFinderEntries
+      : includeSelectedFile(allFilesFinderEntries, workspace.selectedPath),
+    [allFilesFinderEntries, allFilesRequest.status, workspace.selectedPath],
   )
   const notIgnoredFilesEntries = useMemo(
-    () => createFilesModeEntries(overview, notIgnoredFilesRequest.data),
-    [notIgnoredFilesRequest.data, overview],
+    () => createFilesModeEntries(overview, notIgnoredFilesRequest.data, notIgnoredFilesRequest.status === RequestStatus.SUCCESS),
+    [notIgnoredFilesRequest.data, notIgnoredFilesRequest.status, overview],
   )
   const visibleFiles = useMemo(
     () => selectVisibleFiles(overview, filesModeEntries, workspace.treeMode),
@@ -377,6 +382,7 @@ export function useReviewSession({ workspace, dispatchWorkspace }) {
 
   return {
     activePath,
+    allFilesFinderEntries,
     allFilesRequest,
     canNavigateBack,
     canNavigateForward,
@@ -400,7 +406,6 @@ export function useReviewSession({ workspace, dispatchWorkspace }) {
     fileDiff: fileRequest.status === RequestStatus.SUCCESS
       ? fileRequest.data
       : null,
-    filesModeEntries,
     navigateFile,
     notIgnoredFilesEntries,
     notIgnoredFilesRequest,
