@@ -6,4 +6,4 @@
 
 ## 2. Verify range behavior
 
-- [ ] 2.1 Add a regression test with diverged branches that verifies that compare URL input uses the same diff as a typed range and uses the worktree selected by `--directory`. Check that a missing endpoint follows the existing range error path. Run `zig build test` and commit the tests with this checkbox update.
+- [x] 2.1 Add a regression test with diverged branches that verifies that compare URL input uses the same diff as a typed range and uses the worktree selected by `--directory`. Check that a missing endpoint follows the existing range error path. Run `zig build test` and commit the tests with this checkbox update.
