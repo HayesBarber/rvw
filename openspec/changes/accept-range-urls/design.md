@@ -22,4 +22,4 @@ Pass `BASE..HEAD` to the same launch code used for a typed range. Forward a type
 
 ## Risks / Trade-offs
 
-The same ref name can point to different commits in a local worktree and on GitHub. Explain local resolution in the README. Verify the direct diff on diverged branches, where a merge-base diff would give a different result.
+The same ref name can point to different commits in a local worktree and on GitHub. Verify the direct diff on diverged branches, where a merge-base diff would give a different result.
