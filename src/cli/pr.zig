@@ -6,13 +6,13 @@ const pull_request = @import("../util/pull_request.zig");
 pub fn build(init: zli.InitOptions) !*zli.Command {
     const command = try zli.Command.init(init, .{
         .name = "pr",
-        .description = "Review a GitHub pull request from the selected worktree's origin remote.",
+        .description = "Review a GitHub pull request.",
         .usage = "rvw pr TARGET [options]",
     }, openReview);
     errdefer command.deinit();
     try command.addPositionalArg(.{
         .name = "TARGET",
-        .description = "A PR number such as 123 or a URL such as https://github.com/owner/repo/pull/123",
+        .description = "Pull request number or URL.",
         .required = true,
     });
     return command;

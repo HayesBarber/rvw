@@ -21,4 +21,4 @@ Use the parsed number as the CLI launch source. The worktree selected by the cur
 
 ## Risks / Trade-offs
 
-- A link can name a different repository from the selected worktree. PR numbers are specific to each repository, so the result depends on which PR has that number on `origin`. Explain the worktree requirement in CLI help and the README.
+- A link can name a different repository from the selected worktree. PR numbers are specific to each repository, so the result depends on which PR has that number on `origin`.

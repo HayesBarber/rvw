@@ -33,16 +33,6 @@ rvw pr TARGET [--directory DIR] [--log-level LEVEL]
 rvw pr --help
 ```
 
-Use a pull request number or paste a GitHub pull request URL.
-
-```bash
-rvw pr 123
-rvw pr 'https://github.com/owner/repo/pull/123/changes'
-```
-
-Both commands fetch pull request 123 from the selected worktree's `origin`
-remote. Use `--directory DIR` to select a different worktree.
-
 | Option | Purpose |
 | --- | --- |
 | `-i`, `--interactive` | Open the review source picker at startup. |
