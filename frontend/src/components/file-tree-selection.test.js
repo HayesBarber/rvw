@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { FileTree } from '@pierre/trees'
-import { includeSelectedFile } from '../review/review-session.js'
+import { orderedFilePaths } from '../actions/file-navigation-actions.js'
+import { TreeMode } from '../app/workspace.js'
+import { createFilesModeEntries, includeSelectedFile, selectVisibleFiles } from '../review/review-session.js'
+import { fileTreePaths } from '../utils/file-tree-paths.js'
 import { synchronizeFileTreeSelection } from './file-tree-selection.js'
 
 test('file selection preserves expanded folders and reveals closed ancestors', (t) => {
@@ -48,4 +51,46 @@ test('clearing selection preserves expanded folders and does not add unknown fil
   assert.equal(model.getItem('alpha/').isExpanded(), true)
   synchronizeFileTreeSelection(model, paths, 'missing.js')
   assert.equal(model.getItem('missing.js'), null)
+})
+
+test('Files and Changes keep deleted rows selectable across file and directory conflicts', (t) => {
+  const overview = {
+    source: { kind: 'commit-range' },
+    files: [
+      { path: 'config', status: 'deleted' },
+      { path: 'config/defaults.json', status: 'added' },
+      { path: 'src/item/settings.txt', status: 'deleted' },
+      { path: 'src/item', status: 'added' },
+      { path: 'former/folder/deleted.txt', status: 'deleted' },
+      { path: 'src/new.txt', status: 'renamed', previousPath: 'former/old.txt' },
+    ],
+  }
+  const files = createFilesModeEntries(overview, [
+    'config/defaults.json', 'src/item', 'src/new.txt', 'config (deleted)', 'unchanged.txt',
+  ])
+
+  for (const mode of [TreeMode.FILES, TreeMode.CHANGES]) {
+    const entries = selectVisibleFiles(overview, files, mode)
+    const rowsByPath = fileTreePaths(entries)
+    const pathsByRow = new Map(Array.from(rowsByPath, ([path, row]) => [row, path]))
+    const model = new FileTree({ paths: [...pathsByRow.keys()], initialExpansion: 'closed' })
+    t.after(() => model.cleanUp())
+    assert.equal(model.getItem('config/').isDirectory(), true)
+    assert.equal(model.getItem('config/defaults.json').isDirectory(), false)
+    assert.equal(model.getItem('src/item').isDirectory(), false)
+    assert.equal(model.getItem('former/old.txt'), null)
+    assert.equal(rowsByPath.get('src/new.txt'), 'src/new.txt')
+    assert.equal(rowsByPath.get('config'), mode === TreeMode.FILES ? 'config (deleted 2)' : 'config (deleted)')
+    assert.equal(rowsByPath.get('src/item/settings.txt'), 'src/item › settings.txt (deleted)')
+    assert.deepEqual(new Set(orderedFilePaths(entries)), new Set(entries.map(({ path }) => path)))
+
+    for (const path of ['config', 'src/item/settings.txt', 'former/folder/deleted.txt']) {
+      const row = rowsByPath.get(path)
+      synchronizeFileTreeSelection(model, pathsByRow, row)
+      assert.equal(pathsByRow.get(model.getFocusedPath()), path)
+      assert.equal(entries.find((entry) => entry.path === path).status, 'deleted')
+    }
+    assert.equal(model.getItem('former/folder/').isExpanded(), true)
+    assert.equal(model.getItem('former/folder/deleted.txt').isSelected(), true)
+  }
 })

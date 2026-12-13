@@ -9,6 +9,7 @@ import {
 } from '../actions/file-tree-actions.js'
 import { synchronizeFileTreeSelection } from './file-tree-selection.js'
 import { fileViewedDecoration } from './file-viewed-decoration.js'
+import { fileTreePaths } from '../utils/file-tree-paths.js'
 
 export default function FileTreePane({
   files,
@@ -23,43 +24,54 @@ export default function FileTreePane({
   onShowFiles,
   registerActionAdapter,
 }) {
-  const filePaths = useMemo(
-    () => new Set(files.map((file) => file.path)),
-    [files],
+  const rowsByPath = useMemo(() => fileTreePaths(files), [files])
+  const pathsByRow = useMemo(
+    () => new Map(Array.from(rowsByPath, ([path, row]) => [row, path])),
+    [rowsByPath],
   )
+  const rows = useMemo(() => [...pathsByRow.keys()], [pathsByRow])
+  const selectedRow = rowsByPath.get(selectedPath)
   const gitStatus = useMemo(
     () =>
       files
         .filter((file) => file.status !== 'unchanged')
-        .map((file) => ({ path: file.path, status: file.status })),
-    [files],
+        .map((file) => ({ path: rowsByPath.get(file.path), status: file.status })),
+    [files, rowsByPath],
   )
-  const filePathsRef = useRef(filePaths)
+  const pathsByRowRef = useRef(pathsByRow)
   const onSelectFileRef = useRef(onSelectFile)
   const synchronizingSelectionRef = useRef(false)
   const viewedPathsRef = useRef(new Set(viewedPaths))
 
   useEffect(() => {
-    filePathsRef.current = filePaths
+    pathsByRowRef.current = pathsByRow
     onSelectFileRef.current = onSelectFile
-  }, [filePaths, onSelectFile])
+  }, [pathsByRow, onSelectFile])
+
+  const selectRow = useCallback((row) => {
+    const path = pathsByRowRef.current.get(row)
+    if (path) onSelectFileRef.current(path)
+  }, [])
 
   const handleSelectionChange = useCallback((selectedPaths) => {
     if (synchronizingSelectionRef.current) return
-    const nextPath = selectedPaths.findLast(
-      (path) => filePathsRef.current.has(path),
+    const nextRow = selectedPaths.findLast(
+      (row) => pathsByRowRef.current.has(row),
     )
-    if (nextPath) onSelectFileRef.current(nextPath)
-  }, [])
+    selectRow(nextRow)
+  }, [selectRow])
 
   const { model } = useFileTree({
-    paths: files.map((file) => file.path),
+    paths: rows,
     gitStatus,
     initialExpansion: mode === 'changes' ? 'open' : 'closed',
-    initialSelectedPaths: selectedPath ? [selectedPath] : [],
+    initialSelectedPaths: selectedRow ? [selectedRow] : [],
     onSelectionChange: handleSelectionChange,
     unsafeCSS: fileTreeFocusCSS,
-    renderRowDecoration: ({ item }) => fileViewedDecoration(item, viewedPathsRef.current),
+    renderRowDecoration: ({ item }) => fileViewedDecoration(
+      { kind: item.kind, path: pathsByRowRef.current.get(item.path) },
+      viewedPathsRef.current,
+    ),
   })
 
   useEffect(() => {
@@ -71,10 +83,10 @@ export default function FileTreePane({
   useEffect(
     () => registerActionAdapter(createFileTreeActionAdapter(
       model,
-      onSelectFile,
+      selectRow,
       {
         focusDiffPane: onFocusDiffPane,
-        copyFilePath: onCopyFilePath,
+        copyFilePath: (row, mode) => onCopyFilePath(pathsByRow.get(row) ?? row, mode),
         showChanges: onShowChanges,
         showFiles: onShowFiles,
       },
@@ -83,9 +95,10 @@ export default function FileTreePane({
       model,
       onFocusDiffPane,
       onCopyFilePath,
-      onSelectFile,
+      selectRow,
       onShowChanges,
       onShowFiles,
+      pathsByRow,
       registerActionAdapter,
     ],
   )
@@ -93,11 +106,11 @@ export default function FileTreePane({
   useEffect(() => {
     synchronizingSelectionRef.current = true
     try {
-      synchronizeFileTreeSelection(model, filePaths, selectedPath)
+      synchronizeFileTreeSelection(model, pathsByRow, selectedRow)
     } finally {
       synchronizingSelectionRef.current = false
     }
-  }, [filePaths, model, selectedPath])
+  }, [pathsByRow, model, selectedRow])
 
   return (
     <FileTree

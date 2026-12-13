@@ -1,10 +1,13 @@
 import { prepareFileTreeInput } from '@pierre/trees'
+import { fileTreePaths } from '../utils/file-tree-paths.js'
 import { normalizedCount } from '../utils/normalized-count.js'
 
 /** Returns file paths in the same leaf order produced by the file tree. */
 export function orderedFilePaths(files) {
   if (!Array.isArray(files) || files.length === 0) return []
-  return prepareFileTreeInput(files.map((file) => file.path)).paths
+  const repositoryPaths = new Map()
+  for (const [path, row] of fileTreePaths(files)) repositoryPaths.set(row, path)
+  return prepareFileTreeInput([...repositoryPaths.keys()]).paths.map((row) => repositoryPaths.get(row))
 }
 
 /**

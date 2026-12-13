@@ -84,6 +84,7 @@ export function useReviewSession({ workspace, dispatchWorkspace }) {
   const clearRequest = useClearComments()
   const [commentOperation] = useState(createCommentOperationGuard)
   const overview = overviewRequest.data
+  const worktreeReview = overview?.source.kind === 'working-tree'
   const loadedReview = useRef(null)
   const sessionKey = overview ? JSON.stringify([overview.repository, overview.source]) : null
 
@@ -111,10 +112,10 @@ export function useReviewSession({ workspace, dispatchWorkspace }) {
     [allFilesRequest.data, allFilesRequest.status, overview],
   )
   const filesModeEntries = useMemo(
-    () => allFilesRequest.status === RequestStatus.SUCCESS
+    () => allFilesRequest.status === RequestStatus.SUCCESS || !worktreeReview
       ? allFilesFinderEntries
       : includeSelectedFile(allFilesFinderEntries, workspace.selectedPath),
-    [allFilesFinderEntries, allFilesRequest.status, workspace.selectedPath],
+    [allFilesFinderEntries, allFilesRequest.status, workspace.selectedPath, worktreeReview],
   )
   const notIgnoredFilesEntries = useMemo(
     () => createFilesModeEntries(overview, notIgnoredFilesRequest.data, notIgnoredFilesRequest.status === RequestStatus.SUCCESS),
