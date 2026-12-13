@@ -27,13 +27,21 @@ brew install --cask HayesBarber/tap/rvw
 Run `rvw` from the root or any subdirectory of a Git worktree to review the full
 worktree.
 
-Run `rvw -h` for all options or `rvw pr -h` for pull request usage.
-
 ```bash
-rvw -r main..HEAD
-rvw -r 'https://github.com/HayesBarber/rvw/compare/v3.0.0...v3.1.0'
-rvw pr 123
+rvw [--directory DIR] [--log-level LEVEL] [-i | -r RANGE | -l]
+rvw pr TARGET [--directory DIR] [--log-level LEVEL]
+rvw pr --help
 ```
+
+| Option | Purpose |
+| --- | --- |
+| `-i`, `--interactive` | Open the review source picker at startup. |
+| `-r RANGE`, `--range RANGE` | Review a commit range such as `main..HEAD` or a GitHub compare URL such as `https://github.com/HayesBarber/rvw/compare/v3.0.0...v3.1.0`. |
+| `-l`, `--last-commit` | Compare `HEAD` with its first parent. |
+| `--directory DIR` | Select a directory in a Git worktree. |
+| `--log-level LEVEL` | Set the [log level](./docs/logging.md). |
+| `-h`, `--help` | Show help for the current command. |
+| `-v`, `--version` | Show the Rvw version. |
 
 Browse the files and diffs. Add review comments. Copy the comments to the
 clipboard and paste them into your AI tool.
@@ -57,8 +65,7 @@ loads skills. See your agent's setup instructions for that location.
 
 See the [Vim-style keybindings](./docs/configuration.md#built-in-bindings).
 Use the [configuration file](./docs/configuration.md#user-configuration) to
-change bindings and review settings. See [logging](./docs/logging.md) for log
-levels. You can also set the
+change bindings and review settings. You can also set the
 [executable paths](./docs/configuration.md#executable-paths) for Git, GitHub CLI,
 and ripgrep.
 
