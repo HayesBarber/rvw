@@ -154,6 +154,7 @@ test('CLI help, version, and usage errors require no worktree', async (t) => {
     assert.equal(root.status, 0)
     assert.match(stripVTControlCharacters(root.stdout), /Available commands:\n\s+pr\s/)
     assert.match(root.stdout, /-i, --interactive/)
+    assert.match(root.stdout, /github\.com\/OWNER\/REPO\/compare\/BASE\.\.\.HEAD/)
     assert.equal(root.stderr, '')
     const pr = run('pr', flag)
     assert.equal(pr.status, 0)
@@ -170,6 +171,11 @@ test('CLI help, version, and usage errors require no worktree', async (t) => {
     assert.match(result.stdout, /^rvw \S+\n$/)
     assert.equal(result.stderr, '')
   }
+  for (const flag of ['-r', '--range']) {
+    const result = run(flag, 'https://github.com/owner/repo/compare/v1...v2', '--directory', 'missing')
+    assert.equal(result.status, 2)
+    assert.match(result.stderr, /repository path does not exist/)
+  }
   for (const [args, message] of [
     [['pr'], /Missing 1 positional argument.*Expected: TARGET.*rvw pr --help/s],
     ...[
@@ -184,6 +190,15 @@ test('CLI help, version, and usage errors require no worktree', async (t) => {
     [['--interactive', 'pr', '42'], /with the root command/],
     [['pr', '42', '--interactive'], /Unknown flag: --interactive/],
     [['--range', ''], /commit range cannot be empty/],
+    ...[
+      'https://example.com/owner/repo/compare/a...b',
+      'https://github.com/owner/repo/pull/42',
+      'https://github.com/owner/repo/compare/a...',
+      'https://github.com/owner/repo/compare/a...b%zz',
+    ].map((value, index) => [
+      [index % 2 === 0 ? '-r' : '--range', value, '--directory', 'missing'],
+      /^error: expected an HTTPS GitHub compare URL with base and head revisions/m,
+    ]),
     [['--range', 'a..b', '--last-commit'], /use only one of/],
     [['--log-level', 'bogus', 'pr', '42'], /log level/],
     [['pr', '42', '--log-level', 'bogus'], /log level/],

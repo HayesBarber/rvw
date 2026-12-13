@@ -2,7 +2,7 @@
 
 ## 1. Accept compare URLs
 
-- [ ] 1.1 Share GitHub URL validation with the PR command. Parse and decode compare endpoints, then pass the normalized range through the existing CLI launch path. Update root help and the README in the same commit. Run `zig build test` to verify PR URL behavior, both range flags, typed ranges, URL forms with tags, refs and hashes, and early usage errors. Include this checkbox update in the commit.
+- [x] 1.1 Share GitHub URL validation with the PR command. Parse and decode compare endpoints, then pass the normalized range through the existing CLI launch path. Update root help and the README in the same commit. Run `zig build test` to verify PR URL behavior, both range flags, typed ranges, URL forms with tags, refs and hashes, and early usage errors. Include this checkbox update in the commit.
 
 ## 2. Verify range behavior
 
