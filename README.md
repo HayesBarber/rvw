@@ -25,12 +25,12 @@ brew install --cask HayesBarber/tap/rvw
 ## Usage
 
 Run `rvw` from the root or any subdirectory of a Git worktree to review the full
-worktree. Use `DIR` to select a directory in a different worktree.
+worktree.
 
 ```bash
-usage: rvw [DIR] [-i | --interactive | -r RANGE | --range RANGE | -l | --last-commit | --pr NUMBER] [--log-level LEVEL]
-       rvw -h | --help
-       rvw -v | --version
+rvw [--directory DIR] [--log-level LEVEL] [-i | -r RANGE | -l]
+rvw pr NUMBER [--directory DIR] [--log-level LEVEL]
+rvw pr --help
 ```
 
 | Option | Purpose |
@@ -38,9 +38,9 @@ usage: rvw [DIR] [-i | --interactive | -r RANGE | --range RANGE | -l | --last-co
 | `-i`, `--interactive` | Open the review source picker at startup. |
 | `-r RANGE`, `--range RANGE` | Review a commit range, for example `main..HEAD`. |
 | `-l`, `--last-commit` | Compare `HEAD` with its first parent. |
-| `--pr NUMBER` | Review a GitHub pull request by number. |
+| `--directory DIR` | Select a directory in a Git worktree. |
 | `--log-level LEVEL` | Set the [log level](./docs/logging.md). |
-| `-h`, `--help` | Show CLI usage. |
+| `-h`, `--help` | Show help for the current command. |
 | `-v`, `--version` | Show the Rvw version. |
 
 Browse the files and diffs. Add review comments. Copy the comments to the
