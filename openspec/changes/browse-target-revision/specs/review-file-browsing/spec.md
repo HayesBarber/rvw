@@ -25,29 +25,33 @@ In commit range, last-commit, and pull request reviews, the Files tree and both 
 - **WHEN** local ignore rules match a file in the target commit
 - **THEN** both file finder modes include the file.
 
-### Requirement: Show former file locations in the Files tree
+### Requirement: Find deleted files in a commit-based review
 
-In commit range, last-commit, and pull request reviews, the Files tree SHALL also show deletions and the old paths of renames from the comparison. It SHALL identify their status at their former locations. Each entry SHALL open its comparison diff, which is also available in Changes.
+In commit range, last-commit, and pull request reviews, the Files tree and both finder modes SHALL also list deleted files from the comparison. Each entry SHALL open the deletion diff, which is also available in Changes.
 
 #### Scenario: Open a deleted file
 
 - **WHEN** the target commit deletes a file
 - **THEN** the Files tree shows the file as deleted in its former directory, even if that directory is absent from the target
 - **AND** selecting it opens the deletion diff with the base-side content
-- **AND** both file finder modes omit the deleted path.
+- **AND** both file finder modes match the deleted path and open the same diff.
 
-#### Scenario: Open a renamed file from its old location
+#### Scenario: A deleted file path conflicts with a target path
 
-- **WHEN** the target commit renames a file to a different directory
-- **THEN** the Files tree shows the new path and marks the old path as renamed
-- **AND** selecting either entry opens the same rename diff
-- **AND** both file finder modes list the new path and omit the old path if it is absent from the target.
+- **WHEN** a deleted path would conflict with a target file or directory in the Files tree
+- **THEN** target paths stay in their places and the tree shows a separate deletion entry in the nearest directory that can contain it
+- **AND** the entry identifies the deleted path and opens its comparison diff
+- **AND** both file finder modes match the original deleted path.
 
-#### Scenario: A former file path conflicts with a target path
+### Requirement: Find renamed files at their new paths
 
-- **WHEN** a former file location would conflict with a target file or directory in the Files tree
-- **THEN** target paths stay in their places and the tree shows a separate entry in the nearest directory that can contain it
-- **AND** the entry identifies the former path and opens its comparison diff.
+In commit range, last-commit, and pull request reviews, the Files tree and both file finder modes SHALL list each renamed file once at its new path. Both finders SHALL match the entry by its new path only. Selecting the entry SHALL open the rename diff.
+
+#### Scenario: Find a file moved to a different directory
+
+- **WHEN** the comparison shows a file renamed to a different directory
+- **THEN** the Files tree shows one entry for that file at its new path and marks it as renamed
+- **AND** both file finder modes match the new path of the renamed file.
 
 ### Requirement: Read ordinary files from the target commit
 
