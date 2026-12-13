@@ -8,4 +8,5 @@ pub fn main(init: std.process.Init) u8 {
 test {
     _ = @import("cli/launch.zig");
     _ = @import("cli/pr.zig");
+    _ = @import("cli/range.zig");
 }

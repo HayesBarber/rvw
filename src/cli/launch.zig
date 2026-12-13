@@ -308,3 +308,64 @@ test "native launch arguments forward the resolved last-commit range" {
         "--directory",   repo.root, "--range",               expected,
     }, launchArguments(&buffer, "/Applications/Rvw.app", repo.root, range, null, null, false));
 }
+
+test "compare URL launch uses the selected worktree and the typed range diff" {
+    const Repository = @import("../testing/repository.zig").Repository;
+    const GitReviewProvider = @import("../provider/review/git.zig").GitReviewProvider;
+    const range_target = @import("range.zig");
+    const allocator = std.testing.allocator;
+    const io = std.testing.io;
+
+    var repo = try Repository.init(allocator);
+    defer repo.deinit();
+    try repo.write("file.txt", "common\n");
+    try repo.commit("common");
+    try repo.git(&.{ "branch", "review-base" });
+    try repo.git(&.{ "checkout", "-q", "-b", "feature/topic" });
+    try repo.write("file.txt", "topic tip\n");
+    try repo.commit("topic");
+    try repo.git(&.{ "checkout", "-q", "review-base" });
+    try repo.write("file.txt", "base tip\n");
+    try repo.commit("base");
+
+    try repo.temporary.dir.createDirPath(io, "nested/input");
+    const nested = try std.fs.path.join(allocator, &.{ repo.root, "nested/input" });
+    defer allocator.free(nested);
+    const root = try worktree.resolveRoot(io, allocator, nested, default_executables.git);
+    defer allocator.free(root);
+    const url = "https://github.com/owner/repo/compare/review-base...feature%2Ftopic?expand=1#files";
+    const range = (try range_target.normalize(allocator, url)) orelse return error.ExpectedCompareUrl;
+    defer allocator.free(range);
+
+    var buffer: [14][]const u8 = undefined;
+    const args = launchArguments(&buffer, "/Applications/Rvw.app", root, range, null, null, false);
+    try expectArguments(&.{ "--directory", repo.root, "--range", "review-base..feature/topic" }, args[5..]);
+    var from_url = try GitReviewProvider.init(allocator, io, args[6], args[8], null, default_executables.git);
+    defer from_url.deinit();
+    var typed = try GitReviewProvider.init(allocator, io, repo.root, "review-base..feature/topic", null, default_executables.git);
+    defer typed.deinit();
+
+    const url_overview = try from_url.interface().getDiffOverview(io);
+    const typed_overview = try typed.interface().getDiffOverview(io);
+    try std.testing.expectEqualDeep(typed_overview, url_overview);
+    const url_diff = try from_url.interface().getFileDiff(io, url_overview.id, "file.txt");
+    const typed_diff = try typed.interface().getFileDiff(io, typed_overview.id, "file.txt");
+    try std.testing.expectEqualDeep(typed_diff, url_diff);
+    try std.testing.expectEqualStrings("base tip\n", url_diff.content.diff.oldFile.?.contents);
+    try std.testing.expectEqualStrings("topic tip\n", url_diff.content.diff.newFile.?.contents);
+
+    const missing_url = "https://github.com/owner/repo/compare/review-base...missing";
+    const missing_range = (try range_target.normalize(allocator, missing_url)) orelse return error.ExpectedCompareUrl;
+    defer allocator.free(missing_range);
+    for ([_][]const u8{ "review-base..missing", missing_range }) |missing| {
+        const missing_args = launchArguments(&buffer, "/Applications/Rvw.app", root, missing, null, null, false);
+        try std.testing.expectError(error.InvalidRevision, GitReviewProvider.init(
+            allocator,
+            io,
+            missing_args[6],
+            missing_args[8],
+            null,
+            default_executables.git,
+        ));
+    }
+}

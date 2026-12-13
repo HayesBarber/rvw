@@ -3,6 +3,7 @@ const zli = @import("zli");
 const build_options = @import("build_options");
 const launch = @import("launch.zig");
 const pr = @import("pr.zig");
+const range_target = @import("range.zig");
 
 pub fn run(init: std.process.Init) u8 {
     var stdout_buffer: [4096]u8 = undefined;
@@ -71,7 +72,7 @@ fn build(init: zli.InitOptions) !*zli.Command {
         .{ .name = "directory", .description = "Select a directory in a Git worktree.", .type = .String, .default_value = .{ .String = "." }, .persistent = true },
         .{ .name = "log-level", .description = "Set the log level to error, warning, info, or debug.", .type = .String, .default_value = .{ .String = "" }, .persistent = true },
         .{ .name = "interactive", .shortcut = "i", .description = "Open the review source picker.", .type = .Bool, .default_value = .{ .Bool = false } },
-        .{ .name = "range", .shortcut = "r", .description = "Review a commit range, for example main..HEAD.", .type = .String, .default_value = .{ .String = "" } },
+        .{ .name = "range", .shortcut = "r", .description = "Review BASE..HEAD or https://github.com/OWNER/REPO/compare/BASE...HEAD.", .type = .String, .default_value = .{ .String = "" } },
         .{ .name = "last-commit", .shortcut = "l", .description = "Review HEAD against its first parent.", .type = .Bool, .default_value = .{ .Bool = false } },
         .{ .name = "version", .shortcut = "v", .description = "Show the Rvw version.", .type = .Bool, .default_value = .{ .Bool = false } },
     });
@@ -100,13 +101,21 @@ fn openReview(ctx: zli.CommandContext) !void {
         std.log.err("the commit range cannot be empty", .{});
         return error.InvalidUsage;
     }
+    const url_range = range_target.normalize(ctx.allocator, range) catch |err| switch (err) {
+        error.InvalidGitHubUrl => {
+            std.log.err("expected an HTTPS GitHub compare URL with base and head revisions", .{});
+            return error.InvalidUsage;
+        },
+        error.OutOfMemory => return err,
+    };
+    defer if (url_range) |value| ctx.allocator.free(value);
 
     const source: launch.Source = if (interactive)
         .interactive
     else if (last_commit)
         .last_commit
     else if (has_range)
-        .{ .range = range }
+        .{ .range = url_range orelse range }
     else
         .worktree;
     try launch.openReview(ctx, source);

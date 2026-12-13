@@ -1,5 +1,6 @@
 const std = @import("std");
 const zli = @import("zli");
+const github_url = @import("github_url.zig");
 const launch = @import("launch.zig");
 const pull_request = @import("../util/pull_request.zig");
 
@@ -35,31 +36,13 @@ fn openReview(ctx: zli.CommandContext) !void {
 }
 
 fn parseTarget(value: []const u8) error{InvalidPr}!u32 {
-    const scheme, const rest = std.mem.cut(u8, value, "://") orelse return pull_request.parseNumber(value);
-    if (!std.ascii.eqlIgnoreCase(scheme, "https")) return error.InvalidPr;
-    const authority, const path = std.mem.cutScalar(u8, rest, '/') orelse return error.InvalidPr;
-    if (!std.ascii.eqlIgnoreCase(authority, "github.com") and
-        !std.ascii.eqlIgnoreCase(authority, "github.com:443")) return error.InvalidPr;
-    for (path) |byte| {
-        if (std.ascii.isWhitespace(byte) or std.ascii.isControl(byte)) return error.InvalidPr;
-    }
-
-    const path_end = std.mem.findAny(u8, path, "?#") orelse path.len;
-    var segments = std.mem.splitScalar(u8, path[0..path_end], '/');
-    const owner = segments.next() orelse return error.InvalidPr;
-    const repository = segments.next() orelse return error.InvalidPr;
+    if (std.mem.indexOf(u8, value, "://") == null) return pull_request.parseNumber(value);
+    const path = github_url.repositoryPath(value) catch return error.InvalidPr;
+    var segments = std.mem.splitScalar(u8, path, '/');
     const route = segments.next() orelse return error.InvalidPr;
-    if (!validRepositoryPart(owner) or !validRepositoryPart(repository) or !std.mem.eql(u8, route, "pull"))
-        return error.InvalidPr;
-    return pull_request.parseNumber(segments.next() orelse return error.InvalidPr);
-}
-
-fn validRepositoryPart(part: []const u8) bool {
-    if (part.len == 0 or std.mem.eql(u8, part, ".") or std.mem.eql(u8, part, "..")) return false;
-    for (part) |byte| {
-        if (!std.ascii.isAlphanumeric(byte) and byte != '-' and byte != '_' and byte != '.') return false;
-    }
-    return true;
+    if (!std.mem.eql(u8, route, "pull")) return error.InvalidPr;
+    const number = segments.next() orelse return error.InvalidPr;
+    return pull_request.parseNumber(number);
 }
 
 test "PR targets accept numbers and GitHub pull request links" {

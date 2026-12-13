@@ -36,7 +36,7 @@ rvw pr --help
 | Option | Purpose |
 | --- | --- |
 | `-i`, `--interactive` | Open the review source picker at startup. |
-| `-r RANGE`, `--range RANGE` | Review a commit range, for example `main..HEAD`. |
+| `-r RANGE`, `--range RANGE` | Review a commit range such as `main..HEAD` or a GitHub compare URL such as `https://github.com/HayesBarber/rvw/compare/v3.0.0...v3.1.0`. |
 | `-l`, `--last-commit` | Compare `HEAD` with its first parent. |
 | `--directory DIR` | Select a directory in a Git worktree. |
 | `--log-level LEVEL` | Set the [log level](./docs/logging.md). |
