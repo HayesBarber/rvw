@@ -27,9 +27,13 @@ Use the configured Git executable at the canonical repository root. Run `git ls-
 
 Find a requested path in that list and read its blob by object ID with `git cat-file blob`. Use the existing Git content classification and size limit. Use tree modes to report symbolic links and submodules as unavailable content. If the path is absent, use the existing unknown-file response. Reading Git objects on demand avoids the disk use and cleanup of a temporary checkout.
 
-### Use target membership in the Files tree and finder
+### Add former paths to the Files tree
 
-For commit-based reviews, decorate the returned paths with change metadata where the path matches. Keep the complete diff list in Changes. During loading, avoid using an unverified selection or an arbitrary diff path as a Files entry. Apply this rule to both finder modes. For working tree reviews, continue to merge change paths with the local lists.
+For commit-based reviews, start the Files tree and both finder modes with target paths. Decorate each path with matching change metadata. Add deleted paths and the previous paths of renames from the diff overview to the Files tree. Use the same change status as the diff. Keep one entry per change in Changes, and use target paths for both finder modes.
+
+Keep the old path used for tree selection separate from the path used to request the diff. For a rename, use the diff's current path to load its content and to identify the change for comments and viewed state. This lets both tree entries open the same diff. If a former path conflicts with a target file or directory, keep the target entries in place and show a separate row in the nearest directory that can contain it. Give that row a distinct tree identity and show the former path in its label.
+
+During loading, use paths from the active comparison for entries that have no target path. Do not use an unverified selection as a Files entry. For working tree reviews, continue to merge change paths with the local lists.
 
 ### Replace browsing state with the comparison
 
@@ -38,7 +42,7 @@ Build the browsing state before activating the replacement review. On successful
 ## Risks / Trade-offs
 
 - A large target tree increases the amount of metadata read at review start. Use the existing Git metadata output limit and return an error if the full list cannot be built.
-- A deletion can share a path prefix with a target file. Build the Files tree from target paths to avoid conflicts between paths that refer to a file in one commit and a directory in the other.
+- The tree stores a file or a directory at a given path. Use a separate row when a former path conflicts with a target path, and test both file-to-directory and directory-to-file changes.
 
 ## Migration Plan
 

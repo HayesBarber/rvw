@@ -8,7 +8,7 @@ Users can browse the file paths and contents that belong to their active review 
 
 ### Requirement: List paths from the target commit
 
-In commit range, last-commit, and pull request reviews, the Files tree and both file finder modes SHALL list paths from the resolved target commit. Changes SHALL list the paths in the comparison and provide access to the base side of deletions and renames.
+In commit range, last-commit, and pull request reviews, the Files tree and both file finder modes SHALL list paths from the resolved target commit.
 
 #### Scenario: Browse a target that is absent from the checkout
 
@@ -25,11 +25,29 @@ In commit range, last-commit, and pull request reviews, the Files tree and both 
 - **WHEN** local ignore rules match a file in the target commit
 - **THEN** both file finder modes include the file.
 
-#### Scenario: Open a deletion or rename
+### Requirement: Show former file locations in the Files tree
 
-- **WHEN** the target commit deletes a file or renames it to a new path
-- **THEN** the Files tree and both finder modes omit the absent path
-- **AND** Changes provides access to the deletion or rename and its base-side content.
+In commit range, last-commit, and pull request reviews, the Files tree SHALL also show deletions and the old paths of renames from the comparison. It SHALL identify their status at their former locations. Each entry SHALL open its comparison diff, which is also available in Changes.
+
+#### Scenario: Open a deleted file
+
+- **WHEN** the target commit deletes a file
+- **THEN** the Files tree shows the file as deleted in its former directory, even if that directory is absent from the target
+- **AND** selecting it opens the deletion diff with the base-side content
+- **AND** both file finder modes omit the deleted path.
+
+#### Scenario: Open a renamed file from its old location
+
+- **WHEN** the target commit renames a file to a different directory
+- **THEN** the Files tree shows the new path and marks the old path as renamed
+- **AND** selecting either entry opens the same rename diff
+- **AND** both file finder modes list the new path and omit the old path if it is absent from the target.
+
+#### Scenario: A former file path conflicts with a target path
+
+- **WHEN** a former file location would conflict with a target file or directory in the Files tree
+- **THEN** target paths stay in their places and the tree shows a separate entry in the nearest directory that can contain it
+- **AND** the entry identifies the former path and opens its comparison diff.
 
 ### Requirement: Read ordinary files from the target commit
 
