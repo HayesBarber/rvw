@@ -31,5 +31,5 @@ fn openReview(ctx: zli.CommandContext) !void {
         std.log.err("use --interactive, --range, and --last-commit with the root command", .{});
         return error.InvalidUsage;
     }
-    try launch.runCommand(ctx, .{ .pr = number });
+    try launch.openReview(ctx, .{ .pr = number });
 }

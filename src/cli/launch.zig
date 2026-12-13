@@ -21,7 +21,7 @@ const Request = struct {
     source: Source = .worktree,
 };
 
-pub fn runCommand(ctx: zli.CommandContext, source: Source) !void {
+pub fn openReview(ctx: zli.CommandContext, source: Source) !void {
     const directory = ctx.flag("directory", []const u8);
     if (directory.len == 0) {
         std.log.err("the directory cannot be empty", .{});

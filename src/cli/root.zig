@@ -109,5 +109,5 @@ fn openReview(ctx: zli.CommandContext) !void {
         .{ .range = range }
     else
         .worktree;
-    try launch.runCommand(ctx, source);
+    try launch.openReview(ctx, source);
 }
