@@ -29,7 +29,7 @@ worktree.
 
 ```bash
 rvw [--directory DIR] [--log-level LEVEL] [-i | -r RANGE | -l]
-rvw pr NUMBER [--directory DIR] [--log-level LEVEL]
+rvw pr TARGET [--directory DIR] [--log-level LEVEL]
 rvw pr --help
 ```
 
