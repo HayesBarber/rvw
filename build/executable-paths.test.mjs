@@ -157,7 +157,9 @@ test('CLI help, version, and usage errors require no worktree', async (t) => {
     assert.equal(root.stderr, '')
     const pr = run('pr', flag)
     assert.equal(pr.status, 0)
-    assert.match(pr.stdout, /Usage: rvw pr NUMBER/)
+    assert.match(pr.stdout, /Usage: rvw pr TARGET/)
+    assert.match(pr.stdout, /origin remote/)
+    assert.match(pr.stdout, /PR number.*https:\/\/github\.com\/owner\/repo\/pull\/123/)
     assert.match(pr.stdout, /--directory/)
     assert.match(pr.stdout, /--log-level/)
     assert.doesNotMatch(pr.stdout, /--interactive|--range|--last-commit/)
@@ -170,8 +172,13 @@ test('CLI help, version, and usage errors require no worktree', async (t) => {
     assert.equal(result.stderr, '')
   }
   for (const [args, message] of [
-    [['pr'], /Missing 1 positional argument.*Expected: NUMBER.*rvw pr --help/s],
-    ...['', '0', '-1', 'abc', '4294967296'].map((value) => [['pr', value], /PR number must be a positive integer/]),
+    [['pr'], /Missing 1 positional argument.*Expected: TARGET.*rvw pr --help/s],
+    ...[
+      '', '0', '-1', 'abc', '4294967296',
+      'https://example.com/owner/repo/pull/42',
+      'https://github.com/owner/repo/issues/42',
+      'https://github.com/owner/repo/pull/4294967296/changes',
+    ].map((value) => [['pr', value], /expected a positive PR number or an HTTPS GitHub pull request URL/]),
     [['--pr', '42'], /Unknown flag: --pr/],
     [['./repo'], /Unknown command: '\.\/repo'/],
     [['pr', '42', './repo'], /Too many positional arguments/],
@@ -318,10 +325,14 @@ test('CLI resolves both last-commit revisions and PR refs with the selected Git 
   assert.ok(calls.includes('-C ' + root + ' rev-parse --verify --end-of-options HEAD^{commit}\n'))
   assert.ok(calls.split('\n').some((line) => line.startsWith('-C ' + root + ' rev-parse') && line.endsWith('^1')))
   await writeFile(f.executables.git, record + 'case "$*" in *\'fetch --atomic\'*) exit 7;; esac\n' + delegate)
+  let numericCalls
   for (const [args, cwd] of [
     [['pr', '42'], nested],
     [['--directory', nested, '--log-level', 'debug', 'pr', '42'], root],
     [['pr', '42', '--directory', nested, '--log-level', 'debug'], root],
+    [['pr', 'https://github.com/owner/repo/pull/42'], nested],
+    [['--directory', nested, 'pr', 'https://github.com/owner/repo/pull/42/changes'], root],
+    [['pr', 'https://github.com/owner/repo/pull/42/commits#comment'], nested],
   ]) {
     await writeFile(f.executables.git + '.calls', '')
     const stderr = runFailure(cliExecutable, args, env, cwd)
@@ -332,6 +343,8 @@ test('CLI resolves both last-commit revisions and PR refs with the selected Git 
     assert.ok(prCalls.includes('-C ' + root + ' remote get-url origin\n'))
     assert.ok(prCalls.includes('-C ' + root + ' fetch --atomic origin '))
     assert.ok(prCalls.includes('refs/pull/42/head'))
+    numericCalls ??= prCalls
+    assert.equal(prCalls, numericCalls)
   }
 })
 
