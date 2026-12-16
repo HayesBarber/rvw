@@ -3,6 +3,8 @@ import test from 'node:test'
 
 import { initialWorkspaceState, TreeMode, workspaceReducer } from '../app/workspace.js'
 import { selectActivePath } from '../app/file-selection.js'
+import { fuzzyFind } from '../utils/fuzzy.js'
+import { createReviewFileCache } from './file-cache.js'
 import {
   createFilesModeEntries,
   includeSelectedFile,
@@ -39,6 +41,40 @@ test('files mode merges changed and repository files without losing metadata', (
     },
   ])
   assert.equal(entries[0], changedFile)
+})
+
+test('commit-based finders include deletions and match renames by their new path', async () => {
+  const deletion = { path: 'former/deleted.txt', status: 'deleted' }
+  const rename = { path: 'current/renamed.txt', previousPath: 'old/original.txt', status: 'renamed' }
+  const diff = { path: deletion.path, status: 'deleted', content: { kind: 'diff', newFile: null } }
+  const cache = createReviewFileCache({
+    fetchFile: () => assert.fail('A deletion must use the diff request'),
+    fetchDiff: async (id, path) => {
+      assert.equal(id, 'comparison')
+      assert.equal(path, deletion.path)
+      return diff
+    },
+    parseDiff: () => 'parsed deletion',
+  })
+
+  for (const kind of ['commit-range', 'pull-request']) {
+    const overview = { id: 'comparison', source: { kind }, files: [deletion, rename] }
+    const loading = createFilesModeEntries(overview, [], false)
+    const ready = createFilesModeEntries(overview, ['current/renamed.txt', 'target-only.txt'])
+    assert.deepEqual(loading.map(({ path }) => path), [rename.path, deletion.path])
+    assert.deepEqual(ready.map(({ path }) => path), [rename.path, deletion.path, 'target-only.txt'])
+    assert.deepEqual(fuzzyFind(ready.map(({ path }) => path), 'original'), [])
+    assert.deepEqual(fuzzyFind(ready.map(({ path }) => path), 'current/renamed.txt'), [rename.path])
+
+    const [path] = fuzzyFind(ready.map(({ path }) => path), 'former/deleted.txt')
+    const changed = overview.files.some((file) => file.path === path)
+    const state = workspaceReducer(initialWorkspaceState, { type: 'finder_file_opened', path, changed })
+    assert.equal(state.selectedPath, deletion.path)
+    assert.equal((await cache.load({ diffId: overview.id, path: state.selectedPath, changed })).parsedDiff, 'parsed deletion')
+  }
+
+  const reloaded = createFilesModeEntries({ source: { kind: 'commit-range' }, files: [] }, ['replacement.txt'])
+  assert.deepEqual(reloaded.map(({ path }) => path), ['replacement.txt'])
 })
 
 test('tree mode authoritatively selects changed or repository-wide entries', () => {
