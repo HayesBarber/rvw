@@ -23,6 +23,7 @@ export function useApplicationActions({
   dispatchWorkspace,
   vimController,
   reviewAvailable,
+  worktreeReview,
   reloadReview,
   isReviewReplacing = noReplacement,
   changeTreeMode,
@@ -130,12 +131,12 @@ export function useApplicationActions({
       return true
     },
     [ApplicationAction.OPEN_CODEBASE_SEARCH]: () => {
-      if (!reviewAvailable) return false
+      if (!reviewAvailable || isReviewReplacing()) return false
       return openCodebaseSearch(dispatchWorkspace)
     },
     [ApplicationAction.OPEN_CODEBASE_SEARCH_ALL]: () => {
-      if (!reviewAvailable) return false
-      return openCodebaseSearchAll(dispatchWorkspace)
+      if (!reviewAvailable || isReviewReplacing()) return false
+      return openCodebaseSearchAll(dispatchWorkspace, worktreeReview)
     },
     [ApplicationAction.OPEN_KEYMAP_REFERENCE]: () => {
       if (!reviewAvailable) return false
@@ -161,6 +162,7 @@ export function useApplicationActions({
     openFileFinderAll,
     openKeymapReference,
     reviewAvailable,
+    worktreeReview,
     reloadReview,
     isReviewReplacing,
   ])

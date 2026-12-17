@@ -159,6 +159,7 @@ export default function App({ onRetryStartup, openPickerOnLaunch = false } = {})
     vimController,
     commandLine,
     reviewAvailable: Boolean(overview),
+    worktreeReview: overview?.source.kind === 'working-tree',
     reloadReview: reloadRequest.reload,
     isReviewReplacing: reloadRequest.isLocked,
     changeTreeMode: handleTreeModeChange,
@@ -330,11 +331,12 @@ export default function App({ onRetryStartup, openPickerOnLaunch = false } = {})
         </div>
       </section>
       </main>
-      {workspace.searchMode && (
+      {workspace.searchMode && !reloadRequest.data && (
         <CodebaseSearch
           initialMode={workspace.searchMode}
+          worktreeReview={overview?.source.kind === 'working-tree'}
           onOpen={(match) => {
-            handleFinderOpen(match.path, match.lineNumber)
+            handleFinderOpen(match.path, match.lineNumber, match.side)
             requestAnimationFrame(focusDiffPane)
           }}
           onClose={() => dispatchWorkspace({ type: 'search_closed' })}

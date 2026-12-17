@@ -241,6 +241,36 @@ test "Git provider resolves explicit commit ranges independently of the working 
     try std.testing.expectEqualStrings("base\nhead\n", renamed.content.diff.newFile.?.contents);
 }
 
+test "commit patches identify removed lines in edited renames and deleted files" {
+    const allocator = std.testing.allocator;
+    var fixture = try @import("../../testing/repository.zig").Repository.init(allocator);
+    defer fixture.deinit();
+
+    const before = "before\tname.txt";
+    const after = "after\nname.txt";
+    const prefix = "first long unchanged line\nsecond long unchanged line\n";
+    try fixture.write(before, prefix ++ "same\nkeep this marker\nsame\nlast long unchanged line\nold ending");
+    try fixture.write("deleted.txt", "one\ntwo");
+    try fixture.commit("base");
+    try fixture.git(&.{ "mv", before, after });
+    try fixture.write(after, prefix ++ "same\nkeep this marker\nlast long unchanged line\nnew ending");
+    try fixture.temporary.dir.deleteFile(std.testing.io, "deleted.txt");
+    try fixture.commit("target");
+
+    var provider = try GitProvider.init(allocator, std.testing.io, fixture.root, "HEAD~1..HEAD", null, default_executables.git);
+    defer provider.deinit();
+    const overview = try provider.interface().getDiffOverview(std.testing.io);
+    const rename = try provider.interface().getFileDiff(std.testing.io, overview.id, after);
+    try std.testing.expectEqualStrings(before, rename.previousPath.?);
+    try std.testing.expectEqualSlices(model.DeletedLineRange, &.{
+        .{ .start = 5, .count = 1 },
+        .{ .start = 7, .count = 1 },
+    }, rename.content.diff.deleted_lines);
+    try std.testing.expect(std.mem.indexOf(u8, rename.content.diff.patchHunks.?, "\n-same\n") != null);
+    const deleted = try provider.interface().getFileDiff(std.testing.io, overview.id, "deleted.txt");
+    try std.testing.expectEqualSlices(model.DeletedLineRange, &.{.{ .start = 1, .count = 2 }}, deleted.content.diff.deleted_lines);
+}
+
 fn expectSummary(
     summary: model.FileSummary,
     path: []const u8,

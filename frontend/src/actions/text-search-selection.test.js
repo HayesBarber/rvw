@@ -66,3 +66,10 @@ for (const changed of [true, false]) {
     assert.equal(workspaceReducer(repeated, { type: 'file_selected', path: 'other' }).lineNavigation, null)
   })
 }
+
+test('opening a removed match preserves the old side and comparison path', () => {
+  const opened = workspaceReducer(initialWorkspaceState, {
+    type: 'search_result_opened', path: 'renamed.txt', lineNumber: 4, side: 'old', changed: true,
+  })
+  assert.deepEqual(opened.lineNavigation, { path: 'renamed.txt', lineNumber: 4, side: 'old' })
+})

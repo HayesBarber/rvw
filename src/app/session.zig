@@ -28,8 +28,13 @@ pub const Session = struct {
     pull_requests: provider.pull_request.github_cli.GitHubCliProvider,
     comments: provider.comment.memory.MemoryProvider,
     clipboard: output.SystemClipboard,
-    search_ignore_aware: provider.text_search.ripgrep.RipgrepProvider,
-    search_all_files: provider.text_search.ripgrep.RipgrepProvider,
+    search: union(enum) {
+        commit: provider.text_search.commit.CommitSearchProvider,
+        worktree: struct {
+            ignore_aware: provider.text_search.ripgrep.RipgrepProvider,
+            all_files: provider.text_search.ripgrep.RipgrepProvider,
+        },
+    },
     core: core_module.Core,
 
     pub fn create(allocator: std.mem.Allocator, io: std.Io, options: Options) !*Session {
@@ -93,16 +98,37 @@ pub const Session = struct {
         self.pull_requests = .{ .allocator = allocator, .executable = executables.gh, .git_executable = executables.git };
         self.comments = .init(allocator);
         self.clipboard = .{};
-        self.search_ignore_aware = .{ .allocator = allocator, .mode = .@"ignore-aware", .executable = executables.rg };
-        self.search_all_files = .{ .allocator = allocator, .mode = .@"all-files", .executable = executables.rg };
+        const searchers: struct {
+            ignore_aware: provider.text_search.TextSearchProvider,
+            all_files: provider.text_search.TextSearchProvider,
+        } = if (self.review.commitSnapshot()) |commit| blk: {
+            self.search = .{ .commit = .{
+                .allocator = allocator,
+                .executable = executables.git,
+                .target = commit.target,
+                .files = commit.files,
+                .contents = commit.contents,
+            } };
+            const searcher = self.search.commit.interface();
+            break :blk .{ .ignore_aware = searcher, .all_files = searcher };
+        } else blk: {
+            self.search = .{ .worktree = .{
+                .ignore_aware = .{ .allocator = allocator, .mode = .@"ignore-aware", .executable = executables.rg },
+                .all_files = .{ .allocator = allocator, .mode = .@"all-files", .executable = executables.rg },
+            } };
+            break :blk .{
+                .ignore_aware = self.search.worktree.ignore_aware.interface(),
+                .all_files = self.search.worktree.all_files.interface(),
+            };
+        };
         self.core = core_module.Core.init(
             allocator,
             io,
             self.review.interface(),
             self.repository.interface(),
             self.pull_requests.interface(),
-            self.search_ignore_aware.interface(),
-            self.search_all_files.interface(),
+            searchers.ignore_aware,
+            searchers.all_files,
             self.comments.interface(),
             self.clipboard.interface(),
             options.logger,
@@ -176,6 +202,9 @@ test "session retains source arguments and creates independent comments and prov
         break :blk try Session.create(allocator, io, first.options);
     };
     defer second.destroy();
+    try std.testing.expect(second.search == .commit);
+    try std.testing.expectEqual(second.core.text_search_ignore_aware_provider.context, second.core.text_search_all_files_provider.context);
+    try std.testing.expectEqual(second.core.text_search_ignore_aware_provider.vtable, second.core.text_search_all_files_provider.vtable);
     const overview = (try second.core.dispatch(.get_diff_overview)).diff_overview;
     try std.testing.expectEqualStrings(base, overview.source.commit_range.base);
     try std.testing.expectEqualStrings(head, overview.source.commit_range.head);
@@ -200,6 +229,8 @@ test "incomplete session releases resources and leaves an existing session usabl
     try repository.commit("base");
     const active = try Session.create(allocator, io, testOptions(repository.root, .{ .working_tree = .{ .base = "HEAD" } }));
     defer active.destroy();
+    try std.testing.expect(active.search == .worktree);
+    try std.testing.expect(active.core.text_search_ignore_aware_provider.context != active.core.text_search_all_files_provider.context);
     const comment = try active.core.dispatch(.{ .create_comment = .{ .body = "keep me", .target = .review } });
     defer comment.deinit();
     var invalid = active.options;

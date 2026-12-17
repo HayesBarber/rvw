@@ -35,6 +35,25 @@ test('reopening diffs and unchanged files reuses content and parsed metadata', a
   assert.deepEqual(calls, { diff: 1, file: 1, parse: 1 })
 })
 
+test('reviewed hunks keep their original removal and full context for an edited rename', async () => {
+  const oldFile = contents('old\tfile', 'same\ncontext\nsame\ntail')
+  const newFile = contents('new\nfile', 'same\ncontext\ntail')
+  const cache = createReviewFileCache({
+    fetchDiff: async () => ({
+      path: newFile.name,
+      content: { kind: 'diff', oldFile, newFile, patchHunks: '@@ -3 +2,0 @@\n-same\n' },
+    }),
+  })
+  const { parsedDiff } = await cache.load(selection(newFile.name, true))
+  assert.equal(parsedDiff.name, newFile.name)
+  assert.equal(parsedDiff.prevName, oldFile.name)
+  assert.equal(parsedDiff.type, 'rename-changed')
+  assert.equal(parsedDiff.hunks[0].deletionStart, 3)
+  assert.equal(parsedDiff.isPartial, false)
+  assert.deepEqual(parsedDiff.additionLines, ['same\n', 'context\n', 'tail\n'])
+  assert.deepEqual(parsedDiff.deletionLines, ['same\n', 'context\n', 'same\n', 'tail\n'])
+})
+
 test('hits update recency and both content types share the capacity', async () => {
   const { cache, calls } = fixture()
   const load = (path, changed = false) => cache.load(selection(path, changed))

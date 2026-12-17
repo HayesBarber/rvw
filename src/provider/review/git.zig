@@ -179,6 +179,23 @@ pub const GitReviewProvider = struct {
         return self.repository_path;
     }
 
+    pub const CommitSnapshot = struct {
+        target: []const u8,
+        files: []const model.FileSummary,
+        contents: []const model.FileContent,
+    };
+
+    /// The review provider owns the returned slices.
+    /// A successful reload or provider destruction frees their data.
+    pub fn commitSnapshot(self: *const GitReviewProvider) ?CommitSnapshot {
+        const git = &self.active.git;
+        return .{
+            .target = git.target_commit orelse return null,
+            .files = git.overview.files,
+            .contents = git.file_contents,
+        };
+    }
+
     const vtable: review.ReviewProvider.VTable = .{
         .getDiffOverview = getDiffOverview,
         .getFileDiff = getFileDiff,
@@ -252,8 +269,8 @@ test "selected Git handles every review stage and remains selected on reload" {
     try std.testing.expectEqualStrings("head\n", committed.content.diff.newFile.?.contents);
     const range_calls = try repository.temporary.dir.readFileAlloc(io, ".git/tools with spaces/custom git.range-calls", allocator, .unlimited);
     defer allocator.free(range_calls);
-    // Root discovery, both revisions, diff metadata and contents, target tree.
-    try std.testing.expectEqual(@as(usize, 7), std.mem.count(u8, range_calls, "\n"));
+    // Root discovery, both revisions, diff metadata, contents, patch, and target tree.
+    try std.testing.expectEqual(@as(usize, 8), std.mem.count(u8, range_calls, "\n"));
     try std.testing.expect(std.mem.indexOf(u8, range_calls, " ls-tree ") != null);
     const ordinary = try ranged.interface().getFile(io, "file.txt");
     try std.testing.expectEqualStrings("head\n", ordinary.file.file.contents);

@@ -262,7 +262,7 @@ export function useReviewSession({ workspace, dispatchWorkspace }) {
     }
   }, [dispatchWorkspace, fileRequest.path, fileRequest.status])
 
-  const openFinderFile = useCallback((path, lineNumber) => {
+  const openFinderFile = useCallback((path, lineNumber, side) => {
     const changed = changedPaths.has(path)
     if (
       !changed &&
@@ -273,6 +273,7 @@ export function useReviewSession({ workspace, dispatchWorkspace }) {
     dispatchWorkspace({
       type: lineNumber === undefined ? 'finder_file_opened' : 'search_result_opened',
       lineNumber,
+      side,
       path,
       changed,
     })

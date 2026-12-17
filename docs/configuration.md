@@ -36,8 +36,8 @@ Rvw uses a Vim-style keymap for navigation and actions.
 | `file.history.forward` | `<C-i>` | Open the next available file in navigation history. |
 | `file_finder.open` | `<C-p>`, `<D-p>`, `<leader> f` | Find tracked files and untracked files that Git does not ignore in a working tree review. In a commit-based review, find target files and deletions from the comparison. |
 | `file_finder.open.all` | `<leader> F` | Also find local ignored files in a working tree review. In a commit-based review, find the same paths as the default file finder. |
-| `codebase_search.open` | `<leader> /` | Codebase text search across the opened directory, including unchanged files, with ignore rules applied. |
-| `codebase_search.open.all` | `<leader> ?` | Codebase text search across the opened directory, including unchanged and ignored files. |
+| `codebase_search.open` | `<leader> /` | Search working tree text with ignore rules applied. In a commit-based review, search the target commit and the lines removed by the comparison. |
+| `codebase_search.open.all` | `<leader> ?` | Also search local ignored files in a working tree review. In a commit-based review, use the same search as the default action. |
 | `diff.expand.toggle` | `<leader> e` | Expand all unchanged regions in the active diff; repeat to restore collapsed context. |
 | `diff.relative_line_numbers.toggle` | `<leader> n` | Toggle relative line numbers in the active diff or full-file text view. |
 | `diff.wrap.toggle` | `<leader> w` | Toggle text wrapping in the active diff or full-file text view. |
@@ -174,9 +174,9 @@ both `g` and `g g`.
 Use `executables` in `~/.config/rvw/config.json` to select Git, GitHub CLI,
 and ripgrep:
 
-- `git`: Open reviews and read repository data.
+- `git`: Open reviews, read repository data, and search commit-based reviews. Use Git 2.41 or later for commit-based reviews so Rvw can read attributes from the target commit.
 - `gh`: List open pull requests with GitHub CLI.
-- `rg`: Search repository text with [ripgrep](https://github.com/BurntSushi/ripgrep).
+- `rg`: Search working tree text with [ripgrep](https://github.com/BurntSushi/ripgrep).
 
 ```json
 {

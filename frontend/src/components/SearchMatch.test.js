@@ -13,3 +13,10 @@ test('renders paths, one-based lines, UTF-16 spans, and escaped source text', ()
   assert.match(html, /a<mark>😀<\/mark>é &lt;script&gt;<mark>é<\/mark>/)
   assert(!html.includes('<script>'))
 })
+
+test('identifies removed matches by their base line number', () => {
+  const html = renderToStaticMarkup(createElement(SearchMatch, { match: {
+    path: 'removed.txt', lineNumber: 5, lineText: 'old text', spans: [], side: 'old',
+  } }))
+  assert.match(html, /removed\.txt:5 \(removed\)/)
+})

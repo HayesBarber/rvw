@@ -379,10 +379,17 @@ pub const FileContents = struct {
     }
 };
 
+pub const DeletedLineRange = struct {
+    start: usize,
+    count: usize,
+};
+
 pub const FileContent = union(enum) {
     diff: struct {
         oldFile: ?FileContents,
         newFile: ?FileContents,
+        patchHunks: ?[]const u8 = null,
+        deleted_lines: []const DeletedLineRange = &.{},
     },
     file: struct { file: FileContents },
     unavailable: struct { reason: UnavailableReason },
@@ -399,6 +406,10 @@ pub const FileContent = union(enum) {
                 try writer.write(content.oldFile);
                 try writer.objectField("newFile");
                 try writer.write(content.newFile);
+                if (content.patchHunks) |hunks| {
+                    try writer.objectField("patchHunks");
+                    try writer.write(hunks);
+                }
             },
             .file => |content| {
                 try writer.objectField("kind");
@@ -440,11 +451,12 @@ pub const TextSearchSpan = struct { start: usize, end: usize };
 pub const TextSearchMatch = struct {
     /// Canonical path relative to the opened directory, with '/' separators.
     path: []const u8,
-    /// One-based line number in the working-tree file.
+    /// One-based line number on the matching side.
     lineNumber: usize,
     /// Valid UTF-8, without the LF or CRLF line terminator.
     lineText: []const u8,
     spans: []const TextSearchSpan,
+    side: enum { old, new } = .new,
 };
 
 pub const TextSearchResult = struct {
@@ -602,6 +614,8 @@ const error_definitions = .{
     .invalid_search_query = ErrorDefinition{ .errors = &.{error.InvalidSearchQuery}, .message = "Search query must be valid UTF-8 without NUL or line breaks" },
     .search_unavailable = ErrorDefinition{ .errors = &.{error.SearchUnavailable}, .message = "Search is unavailable; check executables.rg in ~/.config/rvw/config.json or rg on the process PATH" },
     .search_failed = ErrorDefinition{ .errors = &.{error.SearchFailed}, .message = "Search failed; check executables.rg in ~/.config/rvw/config.json and directory access" },
+    .commit_search_unavailable = ErrorDefinition{ .errors = &.{error.CommitSearchUnavailable}, .message = "Commit search is unavailable. Check executables.git in ~/.config/rvw/config.json." },
+    .commit_search_failed = ErrorDefinition{ .errors = &.{error.CommitSearchFailed}, .message = "Git could not search the reviewed commit." },
     .repository_unavailable = ErrorDefinition{ .errors = &.{error.RepositoryUnavailable}, .message = "Git is unavailable; check executables.git in ~/.config/rvw/config.json or git on the process PATH" },
     .repository_failed = ErrorDefinition{ .errors = &.{error.RepositoryFailed}, .message = "Unable to read repository history" },
     .invalid_commit_history = ErrorDefinition{ .errors = &.{error.InvalidCommitHistory}, .message = "Repository history data is invalid" },

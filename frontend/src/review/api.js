@@ -37,7 +37,7 @@ import { reviewTransport } from './transport.js'
  * @property {string} path
  * @property {string | null} previousPath
  * @property {FileStatus} status
- * @property {{ kind: 'diff', oldFile: FileContents | null, newFile: FileContents | null } | { kind: 'file', file: FileContents } | { kind: 'unavailable', reason: 'binary' | 'invalid-utf8' | 'too-large' | 'symlink' | 'submodule' }} content
+ * @property {{ kind: 'diff', oldFile: FileContents | null, newFile: FileContents | null, patchHunks?: string } | { kind: 'file', file: FileContents } | { kind: 'unavailable', reason: 'binary' | 'invalid-utf8' | 'too-large' | 'symlink' | 'submodule' }} content
  */
 
 const requestJson = reviewTransport.request
@@ -306,15 +306,16 @@ export function sendLogEvent(event) {
  * @typedef {{ start: number, end: number }} TextSearchSpan
  * @typedef {Object} TextSearchMatch
  * @property {string} path Canonical path relative to the opened review directory.
- * @property {number} lineNumber One-based working-tree line number.
+ * @property {number} lineNumber One-based line number on the matching side.
+ * @property {'old' | 'new'} side The old side identifies a removed line.
  * @property {string} lineText Line text without its LF or CRLF terminator.
  * @property {TextSearchSpan[]} spans Zero-based UTF-16 offsets; end is exclusive.
  * @typedef {{ matches: TextSearchMatch[], truncated: boolean }} TextSearchResult
  */
 
 /**
- * Searches the opened review directory for a case-sensitive literal query.
- * Search requires a local ripgrep executable. Results can be truncated.
+ * Searches the active review for a case-sensitive literal query.
+ * Working tree search uses ripgrep. Commit search uses Git. Results can be truncated.
  * @param {string} query A single line, without NUL characters.
  * @param {TextSearchMode} mode
  * @returns {Promise<TextSearchResult>}
