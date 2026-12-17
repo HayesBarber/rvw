@@ -9,7 +9,7 @@ In a commit-based review, text search can miss reviewed code or find unrelated l
 - Search the resolved target commit in commit range, last-commit, and pull request reviews. Include unchanged files and committed hidden or ignored paths.
 - Include matches on lines that the comparison shows as removed. Show a line that survives the comparison once, at its target location.
 - Open each match at its file and line on the correct side of the comparison.
-- Make **Search codebase including ignored** available in working tree reviews only. Keep both existing ripgrep modes for those reviews.
+- Keep both search actions available. In commit-based reviews, both actions search the same comparison. In working tree reviews, keep both existing ripgrep modes.
 
 ## Capabilities
 

@@ -10,7 +10,7 @@
 
 ## 3. Search and navigation
 
-- [ ] 3.1 Route requests by review source and carry the match side through both transports and the search overlay. Open results at the selected line, identify removed results, and discard stale responses after successful reloads. Limit the including-ignored action to working tree reviews and document the action scopes. Verify with native and HTTP contract tests, frontend action and navigation tests, and successful and failed reload tests. Commit the change with this checkbox.
+- [ ] 3.1 Route requests by review source and carry the match side through both transports and the search overlay. Open results at the selected line, identify removed results, and discard stale responses after successful reloads. Route both actions through the same search in commit-based reviews and document the action scopes. Verify equal results for both actions in commit-based reviews and distinct ignore behavior in working tree reviews. Run native and HTTP contract tests, frontend action and navigation tests, and successful and failed reload tests. Commit the change with this checkbox.
 
 ## 4. Integration
 

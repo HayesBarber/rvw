@@ -34,7 +34,7 @@ Searching the whole base would require a second repository scan and a line map t
 
 Extend the match model with the side of the diff. Use the comparison entry path to open a changed file, including a rename, and the matching side and line number to select the row. Identify removed results in the overlay. For an unchanged match, use the existing target file read. Reuse the line navigation used for comment locations.
 
-Keep the default search action for all review sources. Show and enable the including-ignored action only for working tree reviews. A request from an older client for the all-files mode in a commit-based review uses the same commit search scope. Tie result publication to the current review generation as well as the current query.
+Keep both search actions available for all review sources. In a commit-based review, route both actions through the default search handler and show the same search overlay. Route both API modes through the same commit search function. In a working tree review, use the requested ripgrep mode. Tie result publication to the current review generation as well as the current query.
 
 ## Risks / Trade-offs
 
@@ -45,4 +45,4 @@ Keep the default search action for all review sources. Show and enable the inclu
 
 ## Migration Plan
 
-Ship the response model and its native and browser consumers together. The search action IDs and key bindings stay in configuration. The active review source determines which actions are available.
+Ship the response model and its native and browser consumers together. The search action IDs and key bindings stay in configuration.

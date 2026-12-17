@@ -79,16 +79,17 @@ Rvw SHALL use the same resolved comparison for search and diff display. A succes
 - **WHEN** the user reloads or changes the review source successfully while a search is in progress
 - **THEN** Rvw omits results from the previous review.
 
-### Requirement: Keep local search modes in working tree reviews
+### Requirement: Provide both search actions for every review source
 
-In working tree reviews, Rvw SHALL use the local working tree for text search and continue to provide the default search and search including ignored files. The search action that includes ignored files SHALL be available only in working tree reviews.
+Rvw SHALL provide the default search action and the search action that includes ignored files in every review. In commit-based reviews, both actions SHALL search the same comparison. In working tree reviews, both actions SHALL search the local working tree, and only the including-ignored action SHALL include ignored local files.
 
 #### Scenario: Search an ignored local file
 
 - **WHEN** a working tree review contains matching text in an ignored local file
 - **THEN** search including ignored files finds it and the default search omits it.
 
-#### Scenario: Use the search action in a commit-based review
+#### Scenario: Use both search actions in a commit-based review
 
-- **WHEN** the user opens codebase search in a commit-based review
-- **THEN** Rvw offers search of the active comparison without a mode for local ignored files.
+- **WHEN** the user runs the same query from each search action in a commit-based review
+- **THEN** both actions open the same comparison search and return the same matches
+- **AND** both actions omit ignored local files that are absent from the comparison.
