@@ -3,8 +3,8 @@ const defaults = @import("../../config/executables.zig").defaults;
 const model = @import("../../app/model.zig");
 const TextSearchProvider = @import("interface.zig").TextSearchProvider;
 
-pub const maximum_output_size = 4 * 1024 * 1024;
-pub const maximum_matches = 1000;
+const process = @import("process.zig");
+const utf16Offset = @import("highlight.zig").utf16Offset;
 
 /// Each result owns its memory. Call result.deinit() after serialization.
 pub const RipgrepProvider = struct {
@@ -12,8 +12,8 @@ pub const RipgrepProvider = struct {
     mode: model.TextSearchMode,
     /// Selected command name or validated absolute path.
     executable: []const u8 = defaults.rg,
-    output_limit: usize = maximum_output_size,
-    match_limit: usize = maximum_matches,
+    output_limit: usize = process.maximum_output_size,
+    match_limit: usize = process.maximum_matches,
 
     pub fn interface(self: *RipgrepProvider) TextSearchProvider {
         return .{ .context = self, .vtable = &.{ .search = search } };
@@ -30,63 +30,15 @@ pub const RipgrepProvider = struct {
         });
         if (self.mode == .@"all-files") try argv.appendSlice(self.allocator, &.{ "--no-ignore", "--hidden" });
         try argv.appendSlice(self.allocator, &.{ "--", query, "." });
-        var root = std.Io.Dir.cwd().openDir(io, directory, .{}) catch return error.SearchFailed;
-        defer root.close(io);
-        var child = std.process.spawn(io, .{
-            .argv = argv.items,
-            .cwd = .{ .dir = root },
-            .stdin = .ignore,
-            .stdout = .pipe,
-            .stderr = .pipe,
-        }) catch |err| switch (err) {
-            error.FileNotFound, error.AccessDenied, error.InvalidExe => return error.SearchUnavailable,
-            else => return error.SearchFailed,
-        };
-        defer stopSearch(&child, io);
-
-        var buffer: std.Io.File.MultiReader.Buffer(2) = undefined;
-        var reader: std.Io.File.MultiReader = undefined;
-        reader.init(self.allocator, io, buffer.toStreams(), &.{ child.stdout.?, child.stderr.? });
-        defer reader.deinit();
-        var truncated = false;
-        while (reader.fill(4096, .none)) |_| {
-            if (reader.reader(1).buffered().len > 4096) return error.SearchFailed;
-            if (reader.reader(0).buffered().len > self.output_limit) {
-                truncated = true;
-                break;
-            }
-        } else |err| switch (err) {
-            error.EndOfStream => {},
-            else => return error.SearchFailed,
-        }
-        if (!truncated) {
-            reader.checkAnyError() catch return error.SearchFailed;
-            const term = child.wait(io) catch return error.SearchFailed;
-            switch (term) {
-                .exited => |code| if (code != 0 and code != 1) return error.SearchFailed,
-                else => return error.SearchFailed,
-            }
-        }
-        var output = reader.reader(0).buffered();
-        if (truncated) {
-            stopSearch(&child, io);
-            output = output[0..@min(output.len, self.output_limit)];
+        const result = try process.run(self.allocator, io, directory, argv.items, self.output_limit);
+        defer self.allocator.free(result.bytes);
+        var output = result.bytes;
+        if (result.truncated) {
             output = output[0..if (std.mem.lastIndexOfScalar(u8, output, '\n')) |end| end + 1 else 0];
         }
-        return parseOutput(self.allocator, output, self.match_limit, truncated);
+        return parseOutput(self.allocator, output, self.match_limit, result.truncated);
     }
 };
-
-fn stopSearch(child: *std.process.Child, io: std.Io) void {
-    // Zig 0.16 Child.kill sends SIGTERM, then waits. A child started from a
-    // macOS DispatchQueue inherits blocked SIGTERM and cannot exit that way.
-    // Search output is already complete or rejected here; force termination
-    // before Child.kill reaps the process and closes its pipes.
-    if (@import("builtin").os.tag != .windows) {
-        if (child.id) |pid| std.posix.kill(pid, .KILL) catch {};
-    }
-    child.kill(io);
-}
 
 const Text = struct { text: ?[]const u8 = null, bytes: ?[]const u8 = null };
 const MatchData = struct {
@@ -152,14 +104,6 @@ fn parseOutput(allocator: std.mem.Allocator, output: []const u8, limit: usize, o
     return .{ .matches = try matches.toOwnedSlice(owned), .truncated = truncated, .arena = arena };
 }
 
-fn utf16Offset(text: []const u8, offset: usize) !usize {
-    const view = std.unicode.Utf8View.init(text[0..offset]) catch return error.SearchFailed;
-    var iterator = view.iterator();
-    var count: usize = 0;
-    while (iterator.nextCodepoint()) |codepoint| count += if (codepoint > 0xffff) @as(usize, 2) else 1;
-    return count;
-}
-
 test "ripgrep modes search unchanged files and include ignored and hidden files only in all-files mode" {
     var repository = try @import("../../testing/repository.zig").Repository.init(std.testing.allocator);
     defer repository.deinit();
@@ -207,7 +151,7 @@ test "ripgrep limits report partial results and release storage between searches
     defer limited.deinit();
     try std.testing.expect(limited.truncated);
     try std.testing.expectEqual(@as(usize, 2), limited.matches.len);
-    provider.match_limit = maximum_matches;
+    provider.match_limit = process.maximum_matches;
     provider.output_limit = 1024;
     const bounded = try provider.interface().search(std.testing.io, repository.root, "needle");
     defer bounded.deinit();

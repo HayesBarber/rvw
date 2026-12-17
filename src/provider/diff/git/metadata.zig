@@ -54,10 +54,11 @@ fn trackedChanges(
     snapshot: snapshot_module.Snapshot,
     executable: []const u8,
 ) !std.ArrayList(Change) {
-    const output = if (snapshot.head) |head|
-        try process.run(allocator, io, &.{ executable, "--no-optional-locks", "-C", root, "diff", "--no-ext-diff", "--no-textconv", "--raw", "--numstat", "-z", "--no-abbrev", "--find-renames=50%", snapshot.base, head, "--" }, process.maximum_metadata_size * 2)
-    else
-        try process.run(allocator, io, &.{ executable, "--no-optional-locks", "-C", root, "diff", "--no-ext-diff", "--no-textconv", "--raw", "--numstat", "-z", "--find-renames=50%", snapshot.base, "--" }, process.maximum_metadata_size * 2);
+    const output = if (snapshot.head) |head| blk: {
+        const attr_source = try std.fmt.allocPrint(allocator, "--attr-source={s}", .{head});
+        defer allocator.free(attr_source);
+        break :blk try process.run(allocator, io, &.{ executable, "--no-optional-locks", "-C", root, attr_source, "diff", "--no-ext-diff", "--no-textconv", "--raw", "--numstat", "-z", "--no-abbrev", "--find-renames=50%", snapshot.base, head, "--" }, process.maximum_metadata_size * 2);
+    } else try process.run(allocator, io, &.{ executable, "--no-optional-locks", "-C", root, "diff", "--no-ext-diff", "--no-textconv", "--raw", "--numstat", "-z", "--find-renames=50%", snapshot.base, "--" }, process.maximum_metadata_size * 2);
     return parseChanges(allocator, output);
 }
 

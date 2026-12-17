@@ -398,13 +398,13 @@ test "text search parses both modes and requires query and mode strings" {
 
 test "text search serializes navigation metadata UTF-16 spans and truncation" {
     const response: model.Response = .{ .text_search = .{
-        .matches = &.{.{ .path = "src/雪.txt", .lineNumber = 12, .lineText = "a😀é", .spans = &.{.{ .start = 1, .end = 3 }} }},
+        .matches = &.{.{ .path = "src/雪.txt", .lineNumber = 12, .lineText = "a😀é", .spans = &.{.{ .start = 1, .end = 3 }}, .side = .old }},
         .truncated = true,
     } };
     const encoded = try encodeResponse(std.testing.allocator, response);
     defer std.testing.allocator.free(encoded);
     try std.testing.expectEqualStrings(
-        \\{"matches":[{"path":"src/雪.txt","lineNumber":12,"lineText":"a😀é","spans":[{"start":1,"end":3}]}],"truncated":true}
+        \\{"matches":[{"path":"src/雪.txt","lineNumber":12,"lineText":"a😀é","spans":[{"start":1,"end":3}],"side":"old"}],"truncated":true}
     , encoded);
 }
 

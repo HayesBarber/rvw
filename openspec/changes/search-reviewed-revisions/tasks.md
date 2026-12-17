@@ -6,7 +6,7 @@
 
 ## 2. Search provider
 
-- [ ] 2.1 Add bounded target search with the configured Git executable. Search deletion ranges from the same snapshot, and return complete matches with line numbers, sides, and UTF-16 spans. Verify with repository fixtures for local checkout differences, hidden files, repeated and removed matches, literal queries, Unicode, and partial results. Commit the change with this checkbox.
+- [x] 2.1 Add bounded target search with the configured Git executable. Search deletion ranges from the same snapshot, and return complete matches with line numbers, sides, and UTF-16 spans. Verify with repository fixtures for local checkout differences, hidden files, repeated and removed matches, literal queries, Unicode, and partial results. Commit the change with this checkbox.
 
 ## 3. Search and navigation
 

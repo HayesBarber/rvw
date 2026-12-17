@@ -451,11 +451,12 @@ pub const TextSearchSpan = struct { start: usize, end: usize };
 pub const TextSearchMatch = struct {
     /// Canonical path relative to the opened directory, with '/' separators.
     path: []const u8,
-    /// One-based line number in the working-tree file.
+    /// One-based line number on the matching side.
     lineNumber: usize,
     /// Valid UTF-8, without the LF or CRLF line terminator.
     lineText: []const u8,
     spans: []const TextSearchSpan,
+    side: enum { old, new } = .new,
 };
 
 pub const TextSearchResult = struct {
