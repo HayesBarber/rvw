@@ -185,7 +185,8 @@ pub const GitReviewProvider = struct {
         contents: []const model.FileContent,
     };
 
-    /// The view borrows data until reload or deinit.
+    /// The review provider owns the returned slices.
+    /// A successful reload or provider destruction frees their data.
     pub fn commitSnapshot(self: *const GitReviewProvider) ?CommitSnapshot {
         const git = &self.active.git;
         return .{
