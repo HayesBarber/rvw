@@ -7,7 +7,7 @@ import { createTextSearchRequest } from '../review/text-search-request.js'
 import SearchMatch from './SearchMatch.js'
 import Overlay from './Overlay.jsx'
 
-export default function CodebaseSearch({ initialMode, onOpen, onClose, registerActionAdapter }) {
+export default function CodebaseSearch({ initialMode, worktreeReview, onOpen, onClose, registerActionAdapter }) {
   const [request] = useState(() => createTextSearchRequest({ search: searchText, mode: initialMode }))
   const state = useSyncExternalStore(request.subscribe, request.getSnapshot)
   const { query, mode, status, error, matches: results, activeIndex, truncated } = state
@@ -79,7 +79,9 @@ export default function CodebaseSearch({ initialMode, onOpen, onClose, registerA
         onChange={(event) => request.update(event.target.value)} onKeyDown={handleInputKeyDown} />
       <div className="file-finder-body">
         <div role="status" aria-live="polite">
-          {status === 'idle' && <p className="file-finder-status">Enter text to search the opened directory.</p>}
+          {status === 'idle' && <p className="file-finder-status">
+            {worktreeReview ? 'Enter text to search the working tree.' : 'Enter text to search the target commit and removed lines.'}
+          </p>}
           {status === 'loading' && <p className="file-finder-status">Searching…</p>}
           {status === 'success' && <p className="file-finder-status">
             {results.length ? `${results.length} matching lines.` : 'No matching lines.'}

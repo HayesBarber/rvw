@@ -614,6 +614,8 @@ const error_definitions = .{
     .invalid_search_query = ErrorDefinition{ .errors = &.{error.InvalidSearchQuery}, .message = "Search query must be valid UTF-8 without NUL or line breaks" },
     .search_unavailable = ErrorDefinition{ .errors = &.{error.SearchUnavailable}, .message = "Search is unavailable; check executables.rg in ~/.config/rvw/config.json or rg on the process PATH" },
     .search_failed = ErrorDefinition{ .errors = &.{error.SearchFailed}, .message = "Search failed; check executables.rg in ~/.config/rvw/config.json and directory access" },
+    .commit_search_unavailable = ErrorDefinition{ .errors = &.{error.CommitSearchUnavailable}, .message = "Commit search is unavailable. Check executables.git in ~/.config/rvw/config.json." },
+    .commit_search_failed = ErrorDefinition{ .errors = &.{error.CommitSearchFailed}, .message = "Git could not search the reviewed commit." },
     .repository_unavailable = ErrorDefinition{ .errors = &.{error.RepositoryUnavailable}, .message = "Git is unavailable; check executables.git in ~/.config/rvw/config.json or git on the process PATH" },
     .repository_failed = ErrorDefinition{ .errors = &.{error.RepositoryFailed}, .message = "Unable to read repository history" },
     .invalid_commit_history = ErrorDefinition{ .errors = &.{error.InvalidCommitHistory}, .message = "Repository history data is invalid" },

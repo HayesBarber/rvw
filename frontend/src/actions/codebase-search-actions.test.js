@@ -34,7 +34,7 @@ test('configured keys dispatch each mode to its separate handler on either surfa
   const transitions = []
   const dispatchWorkspace = (action) => transitions.push(action)
   const ignoreAware = t.mock.fn(() => openCodebaseSearch(dispatchWorkspace))
-  const allFiles = t.mock.fn(() => openCodebaseSearchAll(dispatchWorkspace))
+  const allFiles = t.mock.fn(() => openCodebaseSearchAll(dispatchWorkspace, true))
   for (const surface of ['file_tree', 'diff_pane']) {
     const dispatch = createApplicationDispatcher({
       getActiveSurface: () => surface,
@@ -55,6 +55,17 @@ test('configured keys dispatch each mode to its separate handler on either surfa
       assert.equal(allFiles.mock.callCount(), before[1] + (action === searchAll ? 1 : 0))
     }
   }
+})
+
+test('both commit review actions open the default search overlay', () => {
+  const transitions = []
+  const dispatchWorkspace = (action) => transitions.push(action)
+  openCodebaseSearch(dispatchWorkspace)
+  openCodebaseSearchAll(dispatchWorkspace, false)
+  assert.deepEqual(transitions, [
+    { type: 'search_opened', mode: 'ignore-aware' },
+    { type: 'search_opened', mode: 'ignore-aware' },
+  ])
 })
 
 test('each search binding can be disabled without disabling the other mode', () => {

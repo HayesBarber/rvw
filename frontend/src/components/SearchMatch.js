@@ -11,7 +11,10 @@ export default function SearchMatch({ match }) {
   }
   parts.push(match.lineText.slice(offset))
   return createElement('div', null,
-    createElement('div', { className: 'text-search-location' }, `${match.path}:${match.lineNumber}`),
+    createElement('div', { className: 'text-search-location' },
+      `${match.path}:${match.lineNumber}`,
+      match.side === 'old' && ' (removed)',
+    ),
     createElement('code', { className: 'text-search-line' }, ...parts),
   )
 }

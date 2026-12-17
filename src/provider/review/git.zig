@@ -179,6 +179,11 @@ pub const GitReviewProvider = struct {
         return self.repository_path;
     }
 
+    fn searchCommit(context: *anyopaque, io: Io, query: []const u8) !?model.TextSearchResult {
+        const self: *GitReviewProvider = @ptrCast(@alignCast(context));
+        return self.active.git.searchCommit(self.backing_allocator, io, self.executable, query);
+    }
+
     const vtable: review.ReviewProvider.VTable = .{
         .getDiffOverview = getDiffOverview,
         .getFileDiff = getFileDiff,
@@ -187,6 +192,7 @@ pub const GitReviewProvider = struct {
         .getFile = getFile,
         .reload = reload,
         .repositoryRoot = repositoryRoot,
+        .searchCommit = searchCommit,
     };
 };
 

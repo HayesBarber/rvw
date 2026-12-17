@@ -30,7 +30,10 @@ export function createReloadReviewRequest({
 
   async function run(source) {
     try {
-      replacement ??= await replace(source)
+      if (replacement === null) {
+        replacement = await replace(source)
+        publish({ status: RequestStatus.LOADING, data: replacement, error: null })
+      }
       // Keep submissions blocked until the old document has gone away.
       reloadDocument()
     } catch (error) {

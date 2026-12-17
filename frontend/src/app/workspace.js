@@ -144,7 +144,7 @@ function reduceWorkspace(state, action) {
         ...state,
         selectedPath: action.path,
         lineNavigation: action.type === 'search_result_opened'
-          ? { path: action.path, lineNumber: action.lineNumber }
+          ? { path: action.path, lineNumber: action.lineNumber, ...(action.side && { side: action.side }) }
           : null,
         searchMode: null,
         treeMode: action.changed ? state.treeMode : TreeMode.FILES,

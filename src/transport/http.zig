@@ -69,7 +69,7 @@ fn errorStatus(code: model.ErrorCode) std.http.Status {
         .missing_origin,
         .unsupported_origin,
         => .bad_request,
-        .search_unavailable, .repository_unavailable, .pull_request_list_unavailable, .pull_request_authentication_failed, .pull_request_unavailable => .service_unavailable,
+        .search_unavailable, .commit_search_unavailable, .repository_unavailable, .pull_request_list_unavailable, .pull_request_authentication_failed, .pull_request_unavailable => .service_unavailable,
         else => .internal_server_error,
     };
 }
@@ -972,5 +972,76 @@ test "HTTP and native ordinary PR reload fetch force pushes and preserve the rev
         try local.git(&.{ "remote", "set-url", "origin", remote.root });
         try client.reload(null, null);
         try client.expectReview(source, 0);
+    }
+}
+
+test "commit text search uses both modes in HTTP and native sessions across reload" {
+    const allocator = std.testing.allocator;
+    const io = std.testing.io;
+    const Session = @import("../app/session.zig").Session;
+    const Owner = @import("../app/session_owner.zig").SessionOwner;
+    var repo = try @import("../testing/repository.zig").Repository.init(allocator);
+    defer repo.deinit();
+    try repo.write("file.txt", "removed needle\n");
+    try repo.write(".gitignore", "ignored.txt\n");
+    try repo.commit("base");
+    const base = try repo.revision("HEAD");
+    defer allocator.free(base);
+    try repo.write("file.txt", "first needle\n");
+    try repo.commit("first target");
+    try repo.git(&.{ "branch", "target" });
+    try repo.write("file.txt", "second needle\n");
+    try repo.commit("second target");
+    const second = try repo.revision("HEAD");
+    defer allocator.free(second);
+    try repo.git(&.{ "checkout", "--quiet", "--detach", base });
+    try repo.write("file.txt", "local needle\n");
+    try repo.write("ignored.txt", "ignored needle\n");
+
+    var owner = Owner.init(io, try Session.create(allocator, io, .{
+        .directory = repo.root,
+        .source = .{ .commit_range = .{ .base = base, .head = "target" } },
+        .configuration = .{ .configuration = .{ .object = .empty }, .diagnostic = null },
+        .logger = @import("../log/log.zig").stderrLogger(allocator),
+    }));
+    defer owner.deinit();
+    var handler: Handler = .{ .dispatcher = owner.dispatcher() };
+    try repo.git(&.{ "branch", "-f", "target", second });
+    var reload_fixture: ReloadTransportTest = .{ .owner = &owner, .transport = .native };
+    try reload_fixture.reload(.{ .commit_range = .{ .base = base, .head = "missing" } }, .invalid_revision);
+    for ([_][]const u8{ "first needle", "second needle" }, [_][]const u8{ "1", "2" }, 1..) |expected, id, session_id| {
+        for (std.enums.values(model.TextSearchMode)) |mode| {
+            const input = try std.json.Stringify.valueAlloc(allocator, .{ .type = "search_text", .mode = mode, .query = "needle", .sessionId = session_id }, .{});
+            defer allocator.free(input);
+            const native = try json_protocol.dispatchJson(allocator, owner.dispatcher(), input);
+            defer allocator.free(native);
+            var envelope = try std.json.parseFromSlice(std.json.Value, allocator, native, .{});
+            defer envelope.deinit();
+            try std.testing.expect(envelope.value.object.get("ok").?.bool);
+
+            var ht = httpz.testing.init(.{});
+            defer ht.deinit();
+            ht.header("x-rvw-session", id);
+            ht.body(input);
+            try searchText(&handler, ht.req, ht.res);
+            try ht.expectStatusCode(.ok);
+            var http = try std.json.parseFromSlice(std.json.Value, allocator, ht.res.body, .{});
+            defer http.deinit();
+            for ([_]std.json.Value{ envelope.value.object.get("data").?, http.value }) |data| {
+                const matches = data.object.get("matches").?.array.items;
+                try std.testing.expectEqual(@as(usize, 2), matches.len);
+                try std.testing.expectEqualStrings(expected, matches[0].object.get("lineText").?.string);
+                try std.testing.expectEqualStrings("new", matches[0].object.get("side").?.string);
+                try std.testing.expectEqualStrings("removed needle", matches[1].object.get("lineText").?.string);
+                try std.testing.expectEqualStrings("old", matches[1].object.get("side").?.string);
+            }
+        }
+        if (session_id == 1) {
+            try reload_fixture.reload(null, null);
+            try std.testing.expectError(error.StaleSession, owner.dispatcher().dispatchScoped(
+                .{ .search_text = .{ .mode = .@"all-files", .query = "needle" } },
+                1,
+            ));
+        }
     }
 }
