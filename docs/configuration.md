@@ -174,9 +174,9 @@ both `g` and `g g`.
 Use `executables` in `~/.config/rvw/config.json` to select Git, GitHub CLI,
 and ripgrep:
 
-- `git`: Open reviews and read repository data.
+- `git`: Open reviews, read repository data, and search commit-based reviews. Use Git 2.41 or later for commit-based reviews so Rvw can read attributes from the target commit.
 - `gh`: List open pull requests with GitHub CLI.
-- `rg`: Search repository text with [ripgrep](https://github.com/BurntSushi/ripgrep).
+- `rg`: Search working tree text with [ripgrep](https://github.com/BurntSushi/ripgrep).
 
 ```json
 {

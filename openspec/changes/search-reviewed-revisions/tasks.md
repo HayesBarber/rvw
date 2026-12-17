@@ -14,4 +14,4 @@
 
 ## 4. Integration
 
-- [ ] 4.1 Verify commit range, last-commit, pull request, and working tree search through the app with the checkout at a different revision where applicable. Check removed, renamed, unchanged, and ignored-file results at their destinations. Measure a selective and a capped query on a larger committed tree. Run `zig build test`, frontend lint, and strict OpenSpec validation. Commit this checkbox.
+- [x] 4.1 Verify commit range, last-commit, pull request, and working tree search through the app with the checkout at a different revision where applicable. Check removed, renamed, unchanged, and ignored-file results at their destinations. Measure a selective and a capped query on a larger committed tree. Run `zig build test`, frontend lint, and strict OpenSpec validation. Commit this checkbox.
