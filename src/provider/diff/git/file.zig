@@ -4,6 +4,7 @@ const snapshot_module = @import("snapshot.zig");
 const metadata = @import("metadata.zig");
 const process = @import("../../../util/git_process.zig");
 const content = @import("content.zig");
+const patch = @import("patch.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -38,10 +39,23 @@ pub fn buildContent(
         .contents => {},
     };
 
-    return .{ .diff = .{
+    var result: model.FileContent = .{ .diff = .{
         .oldFile = if (old) |loaded| loaded.contents else null,
         .newFile = if (new) |loaded| loaded.contents else null,
     } };
+    if (snapshot.head != null) {
+        if (change.status == .deleted) {
+            const count = content.lineCount(result.diff.oldFile.?.contents);
+            if (count != 0) {
+                result.diff.deleted_lines = try allocator.dupe(model.DeletedLineRange, &.{.{ .start = 1, .count = count }});
+            }
+        } else if (result.diff.oldFile != null and !std.mem.eql(u8, change.old_object, change.new_object)) {
+            const hunks = try patch.load(allocator, io, root, executable, change.old_object, change.new_object);
+            result.diff.patchHunks = hunks;
+            result.diff.deleted_lines = try patch.deletions(allocator, hunks);
+        }
+    }
+    return result;
 }
 
 fn loadCommitted(

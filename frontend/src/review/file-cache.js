@@ -1,9 +1,26 @@
-import { parseDiffFromFile } from '@pierre/diffs'
+import { parseDiffFromFile, processFile } from '@pierre/diffs'
 
 import { getFile, getFileDiff } from './api.js'
 
 export const FILE_CACHE_CAPACITY = 20
 export const FILE_WARM_RADIUS = 2
+
+function parseReviewedDiff(file, parseDiff) {
+  const { oldFile, newFile, patchHunks } = file.content
+  if (!patchHunks) return parseDiff(oldFile, newFile)
+
+  // The response already provides the canonical paths, including any rename.
+  const patch = processFile(`--- old\n+++ new\n${patchHunks}`, { oldFile, newFile, throwOnError: true })
+  patch.name = newFile.name
+  if (oldFile.name !== newFile.name) {
+    patch.prevName = oldFile.name
+    patch.type = 'rename-changed'
+  } else {
+    delete patch.prevName
+  }
+  if (newFile.lang) patch.lang = newFile.lang
+  return patch
+}
 
 // Match navigation order, nearest first, without wrapping at either end.
 export function nearbyFilePaths(paths, selected) {
@@ -125,7 +142,7 @@ export function createReviewFileCache({
         }
         if (!valid()) return null
         const prepared = file.content.kind === 'diff'
-          ? { ...file, parsedDiff: parseDiff(file.content.oldFile, file.content.newFile) }
+          ? { ...file, parsedDiff: parseReviewedDiff(file, parseDiff) }
           : file
         if (file.content.kind !== 'unavailable') {
           entries.set(key, prepared)

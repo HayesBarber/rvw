@@ -379,10 +379,17 @@ pub const FileContents = struct {
     }
 };
 
+pub const DeletedLineRange = struct {
+    start: usize,
+    count: usize,
+};
+
 pub const FileContent = union(enum) {
     diff: struct {
         oldFile: ?FileContents,
         newFile: ?FileContents,
+        patchHunks: ?[]const u8 = null,
+        deleted_lines: []const DeletedLineRange = &.{},
     },
     file: struct { file: FileContents },
     unavailable: struct { reason: UnavailableReason },
@@ -399,6 +406,10 @@ pub const FileContent = union(enum) {
                 try writer.write(content.oldFile);
                 try writer.objectField("newFile");
                 try writer.write(content.newFile);
+                if (content.patchHunks) |hunks| {
+                    try writer.objectField("patchHunks");
+                    try writer.write(hunks);
+                }
             },
             .file => |content| {
                 try writer.objectField("kind");

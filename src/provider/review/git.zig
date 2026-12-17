@@ -252,8 +252,8 @@ test "selected Git handles every review stage and remains selected on reload" {
     try std.testing.expectEqualStrings("head\n", committed.content.diff.newFile.?.contents);
     const range_calls = try repository.temporary.dir.readFileAlloc(io, ".git/tools with spaces/custom git.range-calls", allocator, .unlimited);
     defer allocator.free(range_calls);
-    // Root discovery, both revisions, diff metadata and contents, target tree.
-    try std.testing.expectEqual(@as(usize, 7), std.mem.count(u8, range_calls, "\n"));
+    // Root discovery, both revisions, diff metadata, contents, patch, and target tree.
+    try std.testing.expectEqual(@as(usize, 8), std.mem.count(u8, range_calls, "\n"));
     try std.testing.expect(std.mem.indexOf(u8, range_calls, " ls-tree ") != null);
     const ordinary = try ranged.interface().getFile(io, "file.txt");
     try std.testing.expectEqualStrings("head\n", ordinary.file.file.contents);

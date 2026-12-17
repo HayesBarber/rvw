@@ -11,6 +11,8 @@ pub const Change = struct {
     path: []const u8,
     previous_path: ?[]const u8 = null,
     status: model.FileStatus,
+    old_object: []const u8 = "",
+    new_object: []const u8 = "",
     additions: ?usize = 0,
     deletions: ?usize = 0,
     unavailable: ?model.UnavailableReason = null,
@@ -53,7 +55,7 @@ fn trackedChanges(
     executable: []const u8,
 ) !std.ArrayList(Change) {
     const output = if (snapshot.head) |head|
-        try process.run(allocator, io, &.{ executable, "--no-optional-locks", "-C", root, "diff", "--no-ext-diff", "--no-textconv", "--raw", "--numstat", "-z", "--find-renames=50%", snapshot.base, head, "--" }, process.maximum_metadata_size * 2)
+        try process.run(allocator, io, &.{ executable, "--no-optional-locks", "-C", root, "diff", "--no-ext-diff", "--no-textconv", "--raw", "--numstat", "-z", "--no-abbrev", "--find-renames=50%", snapshot.base, head, "--" }, process.maximum_metadata_size * 2)
     else
         try process.run(allocator, io, &.{ executable, "--no-optional-locks", "-C", root, "diff", "--no-ext-diff", "--no-textconv", "--raw", "--numstat", "-z", "--find-renames=50%", snapshot.base, "--" }, process.maximum_metadata_size * 2);
     return parseChanges(allocator, output);
@@ -76,8 +78,8 @@ fn parseRawChange(output: []const u8, cursor: *usize) !Change {
     var fields = std.mem.tokenizeScalar(u8, raw[1..], ' ');
     const old_mode = std.fmt.parseInt(u32, fields.next() orelse return error.MalformedGitOutput, 8) catch return error.MalformedGitOutput;
     const new_mode = std.fmt.parseInt(u32, fields.next() orelse return error.MalformedGitOutput, 8) catch return error.MalformedGitOutput;
-    _ = fields.next() orelse return error.MalformedGitOutput;
-    _ = fields.next() orelse return error.MalformedGitOutput;
+    const old_object = fields.next() orelse return error.MalformedGitOutput;
+    const new_object = fields.next() orelse return error.MalformedGitOutput;
     const status_value = fields.next() orelse return error.MalformedGitOutput;
     if (fields.next() != null or status_value.len == 0) return error.MalformedGitOutput;
 
@@ -88,6 +90,8 @@ fn parseRawChange(output: []const u8, cursor: *usize) !Change {
     return .{
         .path = path,
         .previous_path = previous_path,
+        .old_object = old_object,
+        .new_object = new_object,
         .status = switch (status_code) {
             'A' => .added,
             'D' => .deleted,

@@ -2,7 +2,7 @@
 
 ## 1. Comparison hunks
 
-- [ ] 1.1 Retain patch hunks and deletion ranges in the commit-based snapshot. Use those hunks with both file contents in Pierre. Verify with Zig and frontend tests for deleted files, edited renames, unusual paths, repeated lines, and context expansion. Commit the change with this checkbox.
+- [x] 1.1 Retain patch hunks and deletion ranges in the commit-based snapshot. Use those hunks with both file contents in Pierre. Verify with Zig and frontend tests for deleted files, edited renames, unusual paths, repeated lines, and context expansion. Commit the change with this checkbox.
 
 ## 2. Search provider
 
