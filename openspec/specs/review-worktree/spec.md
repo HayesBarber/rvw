@@ -37,7 +37,7 @@ Rvw SHALL accept the root or any directory below it at CLI launch and app sessio
 
 ### Requirement: Use the same root for all review operations
 
-Rvw SHALL use the selected root for file trees, file reads, search, diffs, repository queries, and pull request operations. Review paths SHALL be relative to that root. For file trees and file reads, the review source determines whether Rvw uses the worktree or the resolved target commit in its repository.
+Rvw SHALL use the selected root for file trees, file reads, search, diffs, repository queries, and pull request operations. Review paths SHALL be relative to that root. The review source selects the content for file trees, file reads, and text search. In commit-based reviews, text search uses the resolved target and the removed lines of the comparison.
 
 #### Scenario: Access files outside the input directory
 
