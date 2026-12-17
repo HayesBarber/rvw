@@ -16,7 +16,6 @@ pub const ReviewProvider = struct {
         getFile: *const fn (*anyopaque, Io, []const u8) anyerror!model.FileContent,
         reload: *const fn (*anyopaque, Io) anyerror!void,
         repositoryRoot: *const fn (*anyopaque) []const u8,
-        searchCommit: ?*const fn (*anyopaque, Io, []const u8) anyerror!?model.TextSearchResult = null,
     };
 
     pub fn getDiffOverview(self: ReviewProvider, io: Io) !model.DiffOverview {
@@ -45,10 +44,5 @@ pub const ReviewProvider = struct {
 
     pub fn repositoryRoot(self: ReviewProvider) []const u8 {
         return self.vtable.repositoryRoot(self.context);
-    }
-
-    pub fn searchCommit(self: ReviewProvider, io: Io, query: []const u8) !?model.TextSearchResult {
-        const search = self.vtable.searchCommit orelse return null;
-        return search(self.context, io, query);
     }
 };

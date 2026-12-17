@@ -103,9 +103,6 @@ pub const Core = struct {
             .get_files => .{ .files = try self.review_provider.getFiles(self.io) },
             .get_files_not_ignored => .{ .files = try self.review_provider.getFilesNotIgnored(self.io) },
             .search_text => |details| blk: {
-                if (try self.review_provider.searchCommit(self.io, details.query)) |result| {
-                    break :blk .{ .text_search = result };
-                }
                 const search_provider = switch (details.mode) {
                     .@"ignore-aware" => self.text_search_ignore_aware_provider,
                     .@"all-files" => self.text_search_all_files_provider,

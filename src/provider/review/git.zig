@@ -179,9 +179,20 @@ pub const GitReviewProvider = struct {
         return self.repository_path;
     }
 
-    fn searchCommit(context: *anyopaque, io: Io, query: []const u8) !?model.TextSearchResult {
-        const self: *GitReviewProvider = @ptrCast(@alignCast(context));
-        return self.active.git.searchCommit(self.backing_allocator, io, self.executable, query);
+    pub const CommitSnapshot = struct {
+        target: []const u8,
+        files: []const model.FileSummary,
+        contents: []const model.FileContent,
+    };
+
+    /// The view borrows data until reload or deinit.
+    pub fn commitSnapshot(self: *const GitReviewProvider) ?CommitSnapshot {
+        const git = &self.active.git;
+        return .{
+            .target = git.target_commit orelse return null,
+            .files = git.overview.files,
+            .contents = git.file_contents,
+        };
     }
 
     const vtable: review.ReviewProvider.VTable = .{
@@ -192,7 +203,6 @@ pub const GitReviewProvider = struct {
         .getFile = getFile,
         .reload = reload,
         .repositoryRoot = repositoryRoot,
-        .searchCommit = searchCommit,
     };
 };
 

@@ -20,7 +20,7 @@
 
 ### Search committed text with Git
 
-Dispatch commit-based searches from the active review provider. Use the configured Git executable and the resolved target object ID with `git grep -I -n -z -F -e <query> <target> --`. Set the output format explicitly and neutralize Git settings that change it. Read the path and line number as NUL-delimited fields, strip the exact revision prefix, and use the text to compute all literal match spans. Reuse the UTF-16 offset logic for target and removed results. Keep ripgrep as the provider for the two working tree modes.
+Bind both search modes to the same `TextSearchProvider` instance when the session uses a commit snapshot. The commit search provider borrows the resolved target and comparison data for the lifetime of the session. Use the configured Git executable and the resolved target object ID with `git grep -I -n -z -F -e <query> <target> --`. Set the output format explicitly and neutralize Git settings that change it. Read the path and line number as NUL-delimited fields, strip the exact revision prefix, and use the text to compute all literal match spans. Reuse the UTF-16 offset logic for target and removed results. Bind each working tree mode to its own ripgrep provider.
 
 A temporary checkout would let Rvw reuse ripgrep output parsing. Direct Git search removes checkout preparation and temporary storage. On the 357-path Rvw tree, the median process time was about 19 ms for both a matching query and a query with no matches. Measure on a larger tree before drawing a wider performance conclusion.
 

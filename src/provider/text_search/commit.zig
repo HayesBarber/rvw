@@ -1,11 +1,11 @@
 const std = @import("std");
 const model = @import("../../app/model.zig");
 const process = @import("process.zig");
+const TextSearchProvider = @import("interface.zig").TextSearchProvider;
 const utf16Offset = @import("highlight.zig").utf16Offset;
 
-pub const Search = struct {
+pub const CommitSearchProvider = struct {
     allocator: std.mem.Allocator,
-    root: []const u8,
     executable: []const u8,
     target: []const u8,
     files: []const model.FileSummary,
@@ -13,13 +13,15 @@ pub const Search = struct {
     output_limit: usize = process.maximum_output_size,
     match_limit: usize = process.maximum_matches,
 
-    pub fn run(self: Search, io: std.Io, query: []const u8) !model.TextSearchResult {
-        if (!model.validTextSearchQuery(query)) return error.InvalidSearchQuery;
-        if (query.len == 0) return .{ .matches = &.{}, .truncated = false };
+    pub fn interface(self: *CommitSearchProvider) TextSearchProvider {
+        return .{ .context = self, .vtable = &.{ .search = search } };
+    }
 
+    fn search(context: *anyopaque, io: std.Io, directory: []const u8, query: []const u8) !model.TextSearchResult {
+        const self: *const CommitSearchProvider = @ptrCast(@alignCast(context));
         const attr_source = try std.fmt.allocPrint(self.allocator, "--attr-source={s}", .{self.target});
         defer self.allocator.free(attr_source);
-        const output = process.run(self.allocator, io, self.root, &.{
+        const output = process.run(self.allocator, io, directory, &.{
             self.executable, attr_source,               "grep",        "--no-color", "--no-heading", "--no-break",
             "--no-column",   "--no-recurse-submodules", "--full-name", "-I",         "-n",           "-z",
             "-F",            "-e",                      query,         self.target,  "--",
@@ -43,7 +45,7 @@ pub const Search = struct {
         return .{ .matches = matches, .truncated = results.truncated, .arena = arena };
     }
 
-    fn appendTarget(self: Search, results: *Results, output: process.Output, query: []const u8) !void {
+    fn appendTarget(self: *const CommitSearchProvider, results: *Results, output: process.Output, query: []const u8) !void {
         var records = output.bytes;
         while (records.len != 0) {
             const name = takeField(&records, 0) orelse break;
@@ -66,7 +68,7 @@ pub const Search = struct {
         results.truncated = true;
     }
 
-    fn appendRemoved(self: Search, results: *Results, query: []const u8) !void {
+    fn appendRemoved(self: *const CommitSearchProvider, results: *Results, query: []const u8) !void {
         for (self.files, self.contents) |file, content| {
             if (content != .diff or content.diff.deleted_lines.len == 0) continue;
             var remaining: ?[]const u8 = content.diff.oldFile.?.contents;
@@ -170,7 +172,14 @@ test "commit search uses the selected Git and finds target and removed lines ind
     defer allocator.free(executable);
     var provider = try @import("../diff/git.zig").GitProvider.init(allocator, io, repo.root, "HEAD..target", null, executable);
     defer provider.deinit();
-    const result = (try provider.searchCommit(allocator, io, executable, "[x]")).?;
+    var search_provider: CommitSearchProvider = .{
+        .allocator = allocator,
+        .executable = executable,
+        .target = provider.target_commit.?,
+        .files = provider.overview.files,
+        .contents = provider.file_contents,
+    };
+    const result = try search_provider.interface().search(io, provider.repository_root, "[x]");
     defer result.deinit();
     try std.testing.expect(!result.truncated);
     try std.testing.expectEqual(@as(usize, 4), result.matches.len);
@@ -205,25 +214,25 @@ test "commit search reports partial records and match limits" {
     try repo.commit("target");
     const target = try repo.revision("HEAD");
     defer allocator.free(target);
-    var search: Search = .{
+    var search_provider: CommitSearchProvider = .{
         .allocator = allocator,
-        .root = repo.root,
         .executable = "git",
         .target = target,
         .files = &.{},
         .contents = &.{},
         .match_limit = 1,
     };
-    const limited = try search.run(io, "hit");
+    const searcher = search_provider.interface();
+    const limited = try searcher.search(io, repo.root, "hit");
     defer limited.deinit();
     try std.testing.expect(limited.truncated);
     try std.testing.expectEqual(@as(usize, 1), limited.matches.len);
-    search.output_limit = 12;
-    const partial = try search.run(io, "hit");
+    search_provider.output_limit = 12;
+    const partial = try searcher.search(io, repo.root, "hit");
     defer partial.deinit();
     try std.testing.expect(partial.truncated);
     try std.testing.expectEqual(@as(usize, 0), partial.matches.len);
-    const empty = try search.run(io, "absent");
+    const empty = try searcher.search(io, repo.root, "absent");
     defer empty.deinit();
     try std.testing.expect(!empty.truncated);
     try std.testing.expectEqual(@as(usize, 0), empty.matches.len);

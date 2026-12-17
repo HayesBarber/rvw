@@ -6,7 +6,6 @@ const repository = @import("../../util/repository.zig");
 const snapshot_module = @import("git/snapshot.zig");
 const metadata = @import("git/metadata.zig");
 const file = @import("git/file.zig");
-const commit_search = @import("../text_search/commit.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -87,18 +86,6 @@ pub const GitProvider = struct {
         return .{ .context = self, .vtable = &vtable };
     }
 
-    pub fn searchCommit(self: *const GitProvider, allocator: Allocator, io: Io, executable: []const u8, query: []const u8) !?model.TextSearchResult {
-        const search: commit_search.Search = .{
-            .allocator = allocator,
-            .root = self.repository_root,
-            .executable = executable,
-            .target = self.target_commit orelse return null,
-            .files = self.overview.files,
-            .contents = self.file_contents,
-        };
-        return try search.run(io, query);
-    }
-
     fn getDiffOverview(context: *anyopaque, _: Io) !model.DiffOverview {
         const self: *GitProvider = @ptrCast(@alignCast(context));
         return self.overview;
@@ -139,7 +126,6 @@ test {
     _ = @import("git/snapshot.zig");
     _ = @import("git/metadata.zig");
     _ = @import("git/content.zig");
-    _ = commit_search;
 }
 
 test "Git provider builds a deterministic working-tree review from a temporary repository" {
