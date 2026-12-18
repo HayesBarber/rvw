@@ -441,6 +441,7 @@ struct NativeCoreTests {
                 try testNativeExecutableConfiguration()
                 try testNativeSessionIdentity()
                 try testNativeReloadOrdering()
+                try testNativeFileSearch()
                 try testNativeLaunchIntent()
             }
             print("Native core tests passed")
@@ -448,6 +449,25 @@ struct NativeCoreTests {
             FileHandle.standardError.write(Data("Native core test failed: \(error)\n".utf8))
             exit(1)
         }
+    }
+}
+
+private func testNativeFileSearch() throws {
+    try withTemporaryDirectory { directory in
+        try git(directory, ["init", "--quiet"])
+        let fileURL = directory.appendingPathComponent("file.txt")
+        try "😀find find\n".write(to: fileURL, atomically: true, encoding: .utf8)
+        try commitRepository(directory, "base")
+        let core = try NativeCore(launchConfiguration: LaunchConfiguration(directory: directory, range: nil))
+        let router = routerBlockingTermination(core)
+        let file = try response(router, ["type": "get_file", "path": "file.txt"])
+        guard let snapshotID = file["snapshotId"] as? NSNumber else { throw NativeCoreTestError.invalidResponse }
+        try "different\n".write(to: fileURL, atomically: true, encoding: .utf8)
+        let result = try response(router, ["type": "search_file_text", "snapshotId": snapshotID, "query": "find"])
+        expect(result["count"] as? Int == 2, "search uses the loaded version of the file")
+        let matches = result["matches"] as? [[String: Any]]
+        let spans = matches?.first?["spans"] as? [[String: Int]]
+        expect(spans == [["start": 2, "end": 6], ["start": 7, "end": 11]], "match spans use UTF-16 offsets")
     }
 }
 

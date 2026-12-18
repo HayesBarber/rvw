@@ -329,3 +329,13 @@ export async function searchText(query, mode) {
     body: JSON.stringify(request),
   })
 }
+
+/** Find literal occurrences in a file snapshot from the current review. */
+export async function searchFileText(snapshotId, query) {
+  const request = { type: 'search_file_text', snapshotId, query }
+  return requestJson('/api/search/file', request, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+  })
+}

@@ -521,6 +521,7 @@ pub const Request = union(enum) {
     get_files,
     get_files_not_ignored,
     search_text: TextSearchRequest,
+    search_file_text: struct { snapshot_id: u64, query: []const u8 },
     get_file: struct { path: []const u8 },
     get_file_diff: struct {
         diff_id: []const u8,
@@ -594,6 +595,7 @@ pub const Response = union(enum) {
     pull_request_list: PullRequestListResult,
     files: []const []const u8,
     text_search: TextSearchResult,
+    file_text_search: FileSearchResult,
     file: FileDiff,
     file_diff: FileDiff,
     comments: []const Comment,

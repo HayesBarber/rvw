@@ -133,6 +133,11 @@ pub const Core = struct {
                 };
                 break :blk .{ .text_search = try search_provider.search(self.io, self.review_provider.repositoryRoot(), details.query) };
             },
+            .search_file_text => |details| .{ .file_text_search = try provider_module.text_search.file.search(
+                self.allocator,
+                try self.fileSnapshot(details.snapshot_id),
+                details.query,
+            ) },
             .get_file => |details| .{ .file = try self.registerFileSnapshot(.{
                 .path = details.path,
                 .status = .unchanged,
@@ -253,6 +258,7 @@ fn operationName(request: model.Request) []const u8 {
         .get_files => "get_files",
         .get_files_not_ignored => "get_files_not_ignored",
         .search_text => "search_text",
+        .search_file_text => "search_file_text",
         .get_file => "get_file",
         .get_file_diff => "get_file_diff",
         .get_comments => "get_comments",

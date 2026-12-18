@@ -8,7 +8,7 @@
 ## 2. Search the snapshot in Zig
 
 - [x] 2.1 Extract the literal span matcher and reuse it in commit search and single-file search. Use the shared patch to order matching lines and identify removed lines. Test case sensitivity, UTF-16 offsets, repeated occurrences, collapsed context, replacement rows, renames, and deleted files. Run the Zig search tests, including the existing codebase search tests. Commit the change with this checkbox checked.
-- [ ] 2.2 Expose single-file search through the session-scoped request protocol, native bridge, and development HTTP transport. Test that an edit on disk leaves results for an existing snapshot intact and that a new view gets results for its own snapshot. Test stale session IDs and the full count for dense results. Run the Zig protocol and transport tests. Commit the change with this checkbox checked.
+- [x] 2.2 Expose single-file search through the session-scoped request protocol, native bridge, and development HTTP transport. Test that an edit on disk leaves results for an existing snapshot intact and that a new view gets results for its own snapshot. Test stale session IDs and the full count for dense results. Run the Zig protocol and transport tests. Commit the change with this checkbox checked.
 
 ## 3. Connect actions and the search bar
 
