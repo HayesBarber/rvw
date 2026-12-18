@@ -12,7 +12,7 @@
 
 ## 3. Connect actions and the search bar
 
-- [ ] 3.1 Register the three actions and route them through the global and diff pane adapters. Add the default bindings and preserve existing user bindings when new defaults conflict. Document the defaults and scopes. Run the catalog, dispatcher, configuration, and keymap reference tests. Commit the change with this checkbox checked.
+- [x] 3.1 Register the three actions and route them through the global and diff pane adapters. Add the default bindings and preserve existing user bindings when new defaults conflict. Document the defaults and scopes. Run the catalog, dispatcher, configuration, and keymap reference tests. Commit the change with this checkbox checked.
 - [ ] 3.2 Add the fixed search row and request matches for the displayed file snapshot. Connect the input and buttons to the match actions. Test initial selection, counts, wrapping, empty results, focus restoration, search reset, and replies that arrive after a query or file change. Run the frontend tests. Commit the change with this checkbox checked.
 
 ## 4. Reveal and mark matches

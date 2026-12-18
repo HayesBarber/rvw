@@ -21,6 +21,22 @@ function bindingKeys(bindings, action) {
     .map((binding) => binding.keys)
 }
 
+test('file search defaults defer to existing exact and prefix bindings', () => {
+  const result = resolveConfiguration({ configuration: { keybindings: {
+    leader: '/',
+    normal: {
+      [ApplicationAction.CURSOR_UP]: [['n'], ['<D-f>', 'x']],
+      [ApplicationAction.TREE_EXPAND]: [['N']],
+    },
+  } } })
+  assert.equal(result.diagnostic, null)
+  assert.deepEqual(bindingKeys(result.bindings, ApplicationAction.OPEN_FILE_SEARCH), [])
+  assert.deepEqual(bindingKeys(result.bindings, ApplicationAction.FILE_SEARCH_NEXT), [])
+  assert.deepEqual(bindingKeys(result.bindings, ApplicationAction.FILE_SEARCH_PREVIOUS), [['N']])
+  assert.deepEqual(bindingKeys(result.bindings, ApplicationAction.OPEN_CODEBASE_SEARCH), [['/', '/']])
+  assert.deepEqual(result.keymap[ApplicationAction.OPEN_FILE_SEARCH], [])
+})
+
 test('shared item actions accept new configuration names and reject old names', () => {
   for (const [oldName, action] of [
     ['file.open.next', ApplicationAction.ITEM_NEXT],

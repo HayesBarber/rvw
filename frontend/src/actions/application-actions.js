@@ -110,6 +110,9 @@ export const defaultNormalKeymap = Object.freeze({
   ),
   [ApplicationAction.OPEN_CODEBASE_SEARCH]: actionBindings(keySequence(LEADER_KEY, '/')),
   [ApplicationAction.OPEN_CODEBASE_SEARCH_ALL]: actionBindings(keySequence(LEADER_KEY, '?')),
+  [ApplicationAction.OPEN_FILE_SEARCH]: actionBindings(keySequence('/'), keySequence('<D-f>')),
+  [ApplicationAction.FILE_SEARCH_NEXT]: actionBindings(keySequence('n')),
+  [ApplicationAction.FILE_SEARCH_PREVIOUS]: actionBindings(keySequence('N')),
   [ApplicationAction.DIFF_EXPAND_TOGGLE]: actionBindings(keySequence(LEADER_KEY, 'e')),
   [ApplicationAction.DIFF_RELATIVE_LINE_NUMBERS_TOGGLE]: actionBindings(keySequence(LEADER_KEY, 'n')),
   [ApplicationAction.DIFF_WRAP_TOGGLE]: actionBindings(keySequence(LEADER_KEY, 'w')),
@@ -155,6 +158,32 @@ function haveDisjointBindingSurfaces(actions) {
     }
   }
   return true
+}
+
+const optionalDefaultActions = [
+  ApplicationAction.OPEN_FILE_SEARCH,
+  ApplicationAction.FILE_SEARCH_NEXT,
+  ApplicationAction.FILE_SEARCH_PREVIOUS,
+]
+
+/** Add new shortcuts only if they fit the existing effective keymap. */
+export function mergeConfiguredKeymap(normal, leader) {
+  const keymap = Object.fromEntries(Object.entries(defaultNormalKeymap).map(([action, defaults]) => {
+    const fallback = optionalDefaultActions.includes(action) ? [] : defaults
+    return [action, Object.hasOwn(normal, action) ? normal[action] : fallback]
+  }))
+  validateKeymap(keymap)
+  for (const action of optionalDefaultActions) {
+    if (Object.hasOwn(normal, action)) continue
+    const sequences = defaultNormalKeymap[action].filter(([key]) => (
+      Object.entries(keymap).every(([otherAction, bindings]) => bindings.every(([first, ...rest]) => (
+        (first === LEADER_KEY ? leader : first) !== key ||
+        (rest.length === 0 && haveDisjointBindingSurfaces([action, otherAction]))
+      )))
+    ))
+    keymap[action] = Object.freeze(sequences)
+  }
+  return Object.freeze(keymap)
 }
 
 function validateKeymap(keymap) {

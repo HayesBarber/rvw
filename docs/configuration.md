@@ -38,6 +38,9 @@ Rvw uses a Vim-style keymap for navigation and actions.
 | `file_finder.open.all` | `<leader> F` | Also find local ignored files in a working tree review. In a commit-based review, find the same paths as the default file finder. |
 | `codebase_search.open` | `<leader> /` | Search working tree text with ignore rules applied. In a commit-based review, search the target commit and the lines removed by the comparison. |
 | `codebase_search.open.all` | `<leader> ?` | Also search local ignored files in a working tree review. In a commit-based review, use the same search as the default action. |
+| `file_search.open` | `/`, `<D-f>` | Open Find in File for the displayed text file from either review pane. |
+| `file_search.next` | `n` | Go to the next match when the diff pane has focus. |
+| `file_search.previous` | `N` | Go to the previous match when the diff pane has focus. |
 | `diff.expand.toggle` | `<leader> e` | Expand all unchanged regions in the active diff; repeat to restore collapsed context. |
 | `diff.relative_line_numbers.toggle` | `<leader> n` | Toggle relative line numbers in the active diff or full-file text view. |
 | `diff.wrap.toggle` | `<leader> w` | Toggle text wrapping in the active diff or full-file text view. |
@@ -157,6 +160,7 @@ It also sets the leader key, display options, comment type descriptions, and com
 A configured action replaces all its default bindings. An empty array disables its
 keyboard binding, but its action name remains available in the command line.
 Actions absent from the file keep their default bindings.
+When a new Find in File default conflicts with an existing binding, Rvw keeps the existing binding. Find in File actions remain available by name.
 
 A binding cannot also be a prefix of another binding. For example, do not bind
 both `g` and `g g`.

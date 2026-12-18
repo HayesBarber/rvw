@@ -138,6 +138,8 @@ export function useApplicationActions({
       if (!reviewAvailable || isReviewReplacing()) return false
       return openCodebaseSearchAll(dispatchWorkspace, worktreeReview)
     },
+    [ApplicationAction.OPEN_FILE_SEARCH]: () => !isReviewReplacing() &&
+      surfaceActions.get(ActiveSurface.DIFF_PANE)?.openFileSearch?.() === true,
     [ApplicationAction.OPEN_KEYMAP_REFERENCE]: () => {
       if (!reviewAvailable) return false
       openKeymapReference()
@@ -165,6 +167,7 @@ export function useApplicationActions({
     worktreeReview,
     reloadReview,
     isReviewReplacing,
+    surfaceActions,
   ])
 
   const dispatchApplicationAction = useMemo(() => createApplicationDispatcher({

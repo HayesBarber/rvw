@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import useVisualSelection from './diff-pane/useVisualSelection.js'
 import { currentFileLineTarget } from '../actions/line-navigation.js'
 import { ApplicationAction } from '../actions/application-actions.js'
 import { createCommentActionAdapter, openFileCommentTarget } from '../actions/comment-actions.js'
 import { createDiffCursorActionAdapter } from '../actions/diff-cursor-actions.js'
+import { createFileSearchActionAdapter } from '../actions/file-search-actions.js'
 import {
   createDiffFilePathActionAdapter,
   createDiffViewActionAdapter,
@@ -48,6 +49,7 @@ export default function DiffPane({
   filePath,
 }) {
   const [expandUnchanged, setExpandUnchanged] = useState(false)
+  const fileSearchRef = useRef(null)
   const cursor = useDiffCursor({
     comments,
     fileDiff,
@@ -87,6 +89,10 @@ export default function DiffPane({
 
   useEffect(() => registerActionAdapter({
     getLineNavigationTarget,
+    ...createFileSearchActionAdapter({
+      open: () => fileSearchRef.current?.open() === true,
+      move: (direction, count) => fileSearchRef.current?.move(direction, count) === true,
+    }),
     [ApplicationAction.VISUAL_LINE]: visual.toggle,
     [ApplicationAction.FOCUS_FILE_TREE]: onFocusFileTree,
     ...createDiffFilePathActionAdapter({ filePath, copyFilePath: onCopyFilePath }),
