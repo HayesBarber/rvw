@@ -102,7 +102,7 @@ pub const GitProvider = struct {
         if (!std.mem.eql(u8, diff_id, self.overview.id)) return error.UnknownDiff;
         for (self.overview.files, self.file_contents) |summary, *content| {
             if (std.mem.eql(u8, summary.path, path)) {
-                if (self.target_commit == null) try self.prepareWorkingTreePatch(io, content);
+                try self.preparePatch(io, content);
                 return .{
                     .path = summary.path,
                     .previousPath = summary.previousPath,
@@ -114,7 +114,7 @@ pub const GitProvider = struct {
         return error.UnknownFile;
     }
 
-    fn prepareWorkingTreePatch(self: *GitProvider, io: Io, content: *model.FileContent) !void {
+    fn preparePatch(self: *GitProvider, io: Io, content: *model.FileContent) !void {
         if (content.* != .diff or content.diff.patchHunks != null) return;
         const old = content.diff.oldFile orelse return;
         const new = content.diff.newFile orelse {
@@ -124,9 +124,13 @@ pub const GitProvider = struct {
             }
             return;
         };
-        if (std.mem.eql(u8, old.contents, new.contents)) return;
-
         const allocator = self.arena.allocator();
+        if (std.mem.eql(u8, old.contents, new.contents)) {
+            if (new.contents.len != 0) content.diff.patchHunks = try patch.contextHunk(allocator, new.contents);
+            return;
+        }
+        if (self.target_commit != null) return;
+
         const patch_text = try patch.fromCapturedText(self.arena.child_allocator, io, self.repository_root, self.executable, old.contents, new.contents);
         defer self.arena.child_allocator.free(patch_text);
         const hunks = try allocator.dupe(u8, patch_text);
@@ -212,7 +216,8 @@ test "Git provider builds a deterministic working-tree review from a temporary r
     try std.testing.expect(std.mem.indexOf(u8, modified.content.diff.patchHunks.?, "\n-before\n+after\n") != null);
 
     const renamed = try diffs.getFileDiff(std.testing.io, overview.id, "renamed.txt");
-    try std.testing.expect(renamed.content.diff.patchHunks == null);
+    try std.testing.expectEqualStrings("@@ -1 +1 @@\n rename content\n", renamed.content.diff.patchHunks.?);
+    try std.testing.expectEqual(@as(usize, 0), renamed.content.diff.deleted_lines.len);
     try std.testing.expectEqualStrings(renamed.content.diff.oldFile.?.contents, renamed.content.diff.newFile.?.contents);
 
     const untracked = try diffs.getFileDiff(std.testing.io, overview.id, "untracked.txt");

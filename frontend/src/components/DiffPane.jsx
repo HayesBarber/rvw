@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 
 import useVisualSelection from './diff-pane/useVisualSelection.js'
 import { currentFileLineTarget } from '../actions/line-navigation.js'
@@ -16,7 +16,7 @@ import useDiffComments from './diff-pane/useDiffComments.jsx'
 import useDiffCursor from './diff-pane/useDiffCursor.js'
 import PaneStatus from './PaneStatus.jsx'
 import { searchFileText } from '../review/api.js'
-import { createFileSearchRequest } from '../review/file-search-request.js'
+import { activeFileMatch, createFileSearchRequest } from '../review/file-search-request.js'
 
 const unavailableDescriptions = {
   binary: 'Binary file contents cannot be displayed.',
@@ -88,7 +88,7 @@ export default function DiffPane({
     setExpandUnchanged((expanded) => !expanded)
   }, [])
 
-  const { getCursor, getInstance } = cursor
+  const { getCursor, getInstance, setSearchMatch } = cursor
   const snapshotId = fileDiff?.snapshotId ?? null
   const searchAvailable = !loading && !error && snapshotId !== null
   const searchBarOpen = searchAvailable && searchBar?.snapshotId === snapshotId
@@ -97,6 +97,9 @@ export default function DiffPane({
     position: ({ lineNumber, side }) => searchRow(getInstance(), lineNumber, side === 'old' ? 'deletions' : 'additions'),
   }), [snapshotId, getInstance])
   const search = useSyncExternalStore(searchRequest.subscribe, searchRequest.getSnapshot, searchRequest.getSnapshot)
+  useLayoutEffect(() => {
+    setSearchMatch(searchAvailable ? activeFileMatch(search) : null)
+  }, [search, searchAvailable, setSearchMatch])
   useEffect(() => {
     searchRequest.resume()
     return searchRequest.cancel
@@ -214,6 +217,7 @@ export default function DiffPane({
         onPostRender={cursor.handlePostRender}
         onSelectLines={visual.selectMouseLines}
         wrapLines={wrapLines}
+        revealSearchContext={search.hasMatched}
       />
     </div>
   )

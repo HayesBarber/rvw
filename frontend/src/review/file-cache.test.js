@@ -55,6 +55,23 @@ test('reviewed hunks keep their original removal and full context for an edited 
   assert.deepEqual(parsedDiff.deletionLines, ['same\n', 'context\n', 'same\n', 'tail\n'])
 })
 
+test('a pure rename can reveal the backend context hunk when there is a match', async () => {
+  const oldFile = contents('old.js', 'start\nend')
+  const newFile = contents('new.js', 'start\nend')
+  const cache = createReviewFileCache({
+    fetchDiff: async () => ({
+      path: newFile.name,
+      content: { kind: 'diff', oldFile, newFile, patchHunks: '@@ -1 +1 @@\n start\n' },
+    }),
+  })
+  const { parsedDiff, searchContextDiff } = await cache.load(selection(newFile.name, true))
+  assert.equal(parsedDiff.type, 'rename-pure')
+  assert.equal(parsedDiff.hunks.length, 0)
+  assert.equal(searchContextDiff.type, 'rename-pure')
+  assert.equal(searchContextDiff.hunks[0].hunkContent[0].type, 'context')
+  assert.deepEqual(searchContextDiff.additionLines, ['start\n', 'end\n'])
+})
+
 test('hits update recency and both content types share the capacity', async () => {
   const { cache, calls } = fixture()
   const load = (path, changed = false) => cache.load(selection(path, changed))

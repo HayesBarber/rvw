@@ -19,7 +19,7 @@ export function activeFileMatch({ groups, index }) {
 }
 
 export function createFileSearchRequest({ search, position, delay = 120 }) {
-  let state = { query: '', status: 'idle', groups: [], count: 0, index: -1 }
+  let state = { query: '', status: 'idle', groups: [], count: 0, index: -1, hasMatched: false }
   let generation = 0
   let timer
   const listeners = new Set()
@@ -35,7 +35,7 @@ export function createFileSearchRequest({ search, position, delay = 120 }) {
   function update(query, anchor, editing = false) {
     cancel()
     const request = generation
-    publish({ query, anchor, status: query && !editing ? 'loading' : 'idle', groups: [], count: 0, index: -1 })
+    publish({ ...state, query, anchor, status: query && !editing ? 'loading' : 'idle', groups: [], count: 0, index: -1 })
     if (!query || editing) return
     timer = setTimeout(async () => {
       try {
@@ -49,7 +49,7 @@ export function createFileSearchRequest({ search, position, delay = 120 }) {
         })
         const first = lowerBound(groups.length, (i) => position(groups[i]) < anchor)
         const index = (groups[first] ?? groups[0])?.firstIndex ?? -1
-        publish({ ...state, status: 'success', groups, count, index })
+        publish({ ...state, status: 'success', groups, count, index, hasMatched: state.hasMatched || count > 0 })
       } catch (error) {
         if (request !== generation) return
         publish({ ...state, status: 'error', error: error.message })

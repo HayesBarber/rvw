@@ -17,7 +17,7 @@
 
 ## 4. Reveal and mark matches
 
-- [ ] 4.1 Connect the active match to side-aware line navigation and range highlighting. Test reuse of collapsed context and stale navigation guards. Verify in the macOS app that the active occurrence is visible for wrapped lines, long unwrapped lines, and repeated text across syntax tokens. Run the diff navigation and renderer tests. Commit the change with this checkbox checked.
+- [x] 4.1 Connect the active match to side-aware line navigation and range highlighting. Test reuse of collapsed context and stale navigation guards. Verify in the macOS app that the active occurrence is visible for wrapped lines, long unwrapped lines, and repeated text across syntax tokens. Run the diff navigation and renderer tests. Commit the change with this checkbox checked.
 
 ## 5. Verify the search in a review
 

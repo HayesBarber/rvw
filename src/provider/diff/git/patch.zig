@@ -66,6 +66,14 @@ fn patchBody(output: []const u8) ![]const u8 {
     return output[header_end + 1 ..];
 }
 
+/// Provide an expandable context row for a diff that has no text changes.
+pub fn contextHunk(allocator: std.mem.Allocator, text: []const u8) ![]const u8 {
+    const newline = std.mem.indexOfScalar(u8, text, '\n');
+    const line = text[0 .. newline orelse text.len];
+    const suffix = if (newline == null) "\\ No newline at end of file\n" else "";
+    return std.fmt.allocPrint(allocator, "@@ -1 +1 @@\n {s}\n{s}", .{ line, suffix });
+}
+
 pub fn deletions(allocator: std.mem.Allocator, hunks: []const u8) ![]const model.DeletedLineRange {
     var ranges: std.ArrayList(model.DeletedLineRange) = .empty;
     errdefer ranges.deinit(allocator);
