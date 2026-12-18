@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 
 import useVisualSelection from './diff-pane/useVisualSelection.js'
 import { currentFileLineTarget } from '../actions/line-navigation.js'
@@ -11,9 +11,12 @@ import {
   createDiffViewActionAdapter,
 } from '../actions/diff-view-actions.js'
 import DiffSurface from './diff-pane/DiffSurface.jsx'
+import FileSearchBar from './diff-pane/FileSearchBar.jsx'
 import useDiffComments from './diff-pane/useDiffComments.jsx'
 import useDiffCursor from './diff-pane/useDiffCursor.js'
 import PaneStatus from './PaneStatus.jsx'
+import { searchFileText } from '../review/api.js'
+import { createFileSearchRequest } from '../review/file-search-request.js'
 
 const unavailableDescriptions = {
   binary: 'Binary file contents cannot be displayed.',
@@ -21,6 +24,10 @@ const unavailableDescriptions = {
   'too-large': 'This file is larger than the 512 KiB review limit.',
   symlink: 'Symbolic link changes cannot be displayed.',
   submodule: 'Submodule changes cannot be displayed.',
+}
+
+function searchRow(instance, lineNumber, side) {
+  return instance?.getLineIndex?.(lineNumber, side)?.[1] ?? lineNumber - 1
 }
 
 export default function DiffPane({
@@ -39,6 +46,7 @@ export default function DiffPane({
   onDraftStateChange,
   onCopyFilePath,
   onFocusFileTree,
+  onFocusDiffPane,
   onToggleRelativeLineNumbers,
   onToggleWrapLines,
   registerActionAdapter,
@@ -49,7 +57,7 @@ export default function DiffPane({
   filePath,
 }) {
   const [expandUnchanged, setExpandUnchanged] = useState(false)
-  const fileSearchRef = useRef(null)
+  const [searchBar, setSearchBar] = useState(null)
   const cursor = useDiffCursor({
     comments,
     fileDiff,
@@ -81,6 +89,37 @@ export default function DiffPane({
   }, [])
 
   const { getCursor, getInstance } = cursor
+  const snapshotId = fileDiff?.snapshotId ?? null
+  const searchAvailable = !loading && !error && snapshotId !== null
+  const searchBarOpen = searchAvailable && searchBar?.snapshotId === snapshotId
+  const searchRequest = useMemo(() => createFileSearchRequest({
+    search: (query) => searchFileText(snapshotId, query),
+    position: ({ lineNumber, side }) => searchRow(getInstance(), lineNumber, side === 'old' ? 'deletions' : 'additions'),
+  }), [snapshotId, getInstance])
+  const search = useSyncExternalStore(searchRequest.subscribe, searchRequest.getSnapshot, searchRequest.getSnapshot)
+  useEffect(() => {
+    searchRequest.resume()
+    return searchRequest.cancel
+  }, [searchRequest])
+  const openFileSearch = useCallback(() => {
+    if (!searchAvailable) return false
+    setSearchBar({ snapshotId })
+    return true
+  }, [searchAvailable, snapshotId])
+  const searchActions = useMemo(() => createFileSearchActionAdapter({
+    open: openFileSearch,
+    move: (direction, count) => searchAvailable && searchRequest.move(direction, count),
+  }), [openFileSearch, searchAvailable, searchRequest])
+
+  const updateSearch = (query, editing) => {
+    const point = getCursor()
+    const anchor = point ? searchRow(getInstance(), point.lineNumber, point.side) : -1
+    searchRequest.update(query, anchor, editing)
+  }
+  const closeSearch = () => {
+    setSearchBar(null)
+    onFocusDiffPane?.()
+  }
   const getLineNavigationTarget = useCallback((lineNumber) => (
     loading || error || !getInstance()
       ? null
@@ -89,10 +128,7 @@ export default function DiffPane({
 
   useEffect(() => registerActionAdapter({
     getLineNavigationTarget,
-    ...createFileSearchActionAdapter({
-      open: () => fileSearchRef.current?.open() === true,
-      move: (direction, count) => fileSearchRef.current?.move(direction, count) === true,
-    }),
+    ...searchActions,
     [ApplicationAction.VISUAL_LINE]: visual.toggle,
     [ApplicationAction.FOCUS_FILE_TREE]: onFocusFileTree,
     ...createDiffFilePathActionAdapter({ filePath, copyFilePath: onCopyFilePath }),
@@ -143,6 +179,7 @@ export default function DiffPane({
     onToggleRelativeLineNumbers,
     onToggleWrapLines,
     registerActionAdapter,
+    searchActions,
     toggleExpandUnchanged,
   ])
 
@@ -155,18 +192,29 @@ export default function DiffPane({
   }
 
   return (
-    <DiffSurface
-      expandUnchanged={expandUnchanged}
-      fileDiff={fileDiff}
-      lineAnnotations={commentReview.lineAnnotations}
-      selectedLines={commentReview.selectedLines}
-      renderAnnotation={commentReview.renderAnnotation}
-      renderHeaderFilenameSuffix={renderHeaderFilenameSuffix}
-      renderHeaderMetadata={renderHeaderMetadata}
-      onBeginComment={commentReview.beginRangeComment}
-      onPostRender={cursor.handlePostRender}
-      onSelectLines={visual.selectMouseLines}
-      wrapLines={wrapLines}
-    />
+    <div className="diff-content">
+      {searchBarOpen && (
+        <FileSearchBar
+          focusRequest={searchBar}
+          search={search}
+          actions={searchActions}
+          update={updateSearch}
+          close={closeSearch}
+        />
+      )}
+      <DiffSurface
+        expandUnchanged={expandUnchanged}
+        fileDiff={fileDiff}
+        lineAnnotations={commentReview.lineAnnotations}
+        selectedLines={commentReview.selectedLines}
+        renderAnnotation={commentReview.renderAnnotation}
+        renderHeaderFilenameSuffix={renderHeaderFilenameSuffix}
+        renderHeaderMetadata={renderHeaderMetadata}
+        onBeginComment={commentReview.beginRangeComment}
+        onPostRender={cursor.handlePostRender}
+        onSelectLines={visual.selectMouseLines}
+        wrapLines={wrapLines}
+      />
+    </div>
   )
 }

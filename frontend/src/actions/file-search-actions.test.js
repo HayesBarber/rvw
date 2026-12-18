@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ApplicationAction } from './application-actions.js'
 import { createApplicationDispatcher } from './application-dispatch.js'
-import { createFileSearchActionAdapter } from './file-search-actions.js'
+import { createFileSearchActionAdapter, handleFileSearchKey } from './file-search-actions.js'
 
 test('file search opens from either pane and navigates only in the diff pane', () => {
   const calls = []
@@ -28,4 +28,17 @@ test('file search opens from either pane and navigates only in the diff pane', (
   assert.equal(dispatch(ApplicationAction.OPEN_FILE_SEARCH), false)
   assert.equal(dispatch(ApplicationAction.FILE_SEARCH_NEXT), false)
   assert.deepEqual(calls, ['open', 'open', [1, 3], [-1, 1]])
+})
+
+test('input keys navigate or restore review focus only outside composition', () => {
+  const calls = []
+  const actions = createFileSearchActionAdapter({ move: (direction) => calls.push(direction) })
+  const handlers = { editing: true, close: () => calls.push('focus diff'), actions }
+  for (const keys of [
+    { key: 'Enter' }, { key: 'Enter', shiftKey: true }, { key: 'Escape' },
+    { key: 'Escape', repeat: true }, { key: 'Escape', nativeEvent: { isComposing: true } }, { key: 'n' },
+  ]) {
+    handleFileSearchKey({ nativeEvent: {}, preventDefault() {}, ...keys }, handlers)
+  }
+  assert.deepEqual(calls, [1, -1, 'focus diff'])
 })

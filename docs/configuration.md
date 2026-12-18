@@ -60,6 +60,9 @@ A decimal count before a supported command repeats or scales that command. For e
 
 Press `?` to show/search the current bindings.
 
+In Find in File, press Enter or Shift+Enter to navigate while you edit the query.
+Press Escape to close the bar and focus the diff. The next and previous match keys still use the current query.
+
 For range comments, use `diff.visual_line` to select lines, then `comments.add` to add a comment.
 
 ## User configuration
