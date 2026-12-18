@@ -433,6 +433,7 @@ pub const FileDiff = struct {
     previousPath: ?[]const u8 = null,
     status: FileStatus,
     content: FileContent,
+    snapshotId: ?u64 = null,
 };
 
 /// Wire values also name the two provider modes.
@@ -592,6 +593,7 @@ pub const Response = union(enum) {
 };
 
 pub const maximum_session_id: u64 = 9007199254740991;
+pub const maximum_snapshot_id: u64 = maximum_session_id;
 
 const ErrorDefinition = struct {
     errors: []const anyerror = &.{},

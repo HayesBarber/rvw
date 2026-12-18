@@ -22,6 +22,8 @@ pub const Core = struct {
     clipboard: output.Clipboard,
     logger: log.Logger,
     configuration: config.Snapshot,
+    // The providers own the bytes for the lifetime of this core.
+    file_snapshots: std.AutoHashMapUnmanaged(u64, model.FileContent) = .empty,
     /// Derived once from the immutable configuration snapshot and reused by
     /// every Markdown copy in this session.
     comment_types_arena: std.heap.ArenaAllocator,
@@ -59,6 +61,7 @@ pub const Core = struct {
     }
 
     pub fn deinit(self: *Core) void {
+        self.file_snapshots.deinit(self.allocator);
         self.comment_types_arena.deinit();
         self.* = undefined;
     }
@@ -70,6 +73,27 @@ pub const Core = struct {
     fn dispatchOpaque(context: *anyopaque, request: model.Request) !model.Response {
         const self: *Core = @ptrCast(@alignCast(context));
         return self.dispatch(request);
+    }
+
+    fn registerFileSnapshot(self: *Core, file: model.FileDiff) !model.FileDiff {
+        if (file.content == .unavailable) return file;
+
+        while (true) {
+            var random: u64 = undefined;
+            self.io.random(std.mem.asBytes(&random));
+            const id = random & model.maximum_snapshot_id;
+            if (id == 0) continue;
+            const entry = try self.file_snapshots.getOrPut(self.allocator, id);
+            if (entry.found_existing) continue;
+            entry.value_ptr.* = file.content;
+            var loaded = file;
+            loaded.snapshotId = id;
+            return loaded;
+        }
+    }
+
+    pub fn fileSnapshot(self: *const Core, id: u64) !model.FileContent {
+        return self.file_snapshots.get(id) orelse error.UnknownFile;
     }
 
     pub fn dispatch(self: *Core, request: model.Request) !model.Response {
@@ -109,14 +133,14 @@ pub const Core = struct {
                 };
                 break :blk .{ .text_search = try search_provider.search(self.io, self.review_provider.repositoryRoot(), details.query) };
             },
-            .get_file => |details| .{ .file = .{
+            .get_file => |details| .{ .file = try self.registerFileSnapshot(.{
                 .path = details.path,
                 .status = .unchanged,
                 .content = try self.review_provider.getFile(self.io, details.path),
-            } },
-            .get_file_diff => |details| .{
-                .file_diff = try self.review_provider.getFileDiff(self.io, details.diff_id, details.path),
-            },
+            }) },
+            .get_file_diff => |details| .{ .file_diff = try self.registerFileSnapshot(
+                try self.review_provider.getFileDiff(self.io, details.diff_id, details.path),
+            ) },
             .get_comments => .{ .comments = try self.comment_provider.getComments(self.io) },
             .copy_comments_as_markdown => |details| blk: {
                 const comments = try self.comment_provider.getComments(self.io);
@@ -530,9 +554,12 @@ test "core lists current repository data without changing working-tree, range, o
     const ReviewState = struct {
         fn encode(core: *Core) ![]u8 {
             const overview = (try core.dispatch(.get_diff_overview)).diff_overview;
+            var file = (try core.dispatch(.{ .get_file_diff = .{ .diff_id = overview.id, .path = "tracked.txt" } })).file_diff;
+            // The snapshot ID identifies this response. Compare the review data itself.
+            file.snapshotId = null;
             return std.json.Stringify.valueAlloc(std.testing.allocator, .{
                 .overview = overview,
-                .file = (try core.dispatch(.{ .get_file_diff = .{ .diff_id = overview.id, .path = "tracked.txt" } })).file_diff,
+                .file = file,
                 .comments = (try core.dispatch(.get_comments)).comments,
             }, .{});
         }

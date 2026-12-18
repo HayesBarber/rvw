@@ -37,6 +37,7 @@ import { reviewTransport } from './transport.js'
  * @property {string} path
  * @property {string | null} previousPath
  * @property {FileStatus} status
+ * @property {number | null} snapshotId
  * @property {{ kind: 'diff', oldFile: FileContents | null, newFile: FileContents | null, patchHunks?: string } | { kind: 'file', file: FileContents } | { kind: 'unavailable', reason: 'binary' | 'invalid-utf8' | 'too-large' | 'symlink' | 'submodule' }} content
  */
 
