@@ -21,4 +21,4 @@
 
 ## 5. Verify the search in a review
 
-- [ ] 5.1 In the macOS app, open search from each pane, type a query, navigate while editing, close the bar, continue with `n` and `N`, and add a comment at a match. Check Command+F, text composition, review reload, and the existing codebase search overlay. Run `npm run lint --prefix frontend`, `npm run build --prefix frontend`, and `zig build test`. Commit this checkbox after verification.
+- [x] 5.1 In the macOS app, open search from each pane, type a query, navigate while editing, close the bar, continue with `n` and `N`, and add a comment at a match. Check Command+F, text composition, review reload, and the existing codebase search overlay. Run `npm run lint --prefix frontend`, `npm run build --prefix frontend`, and `zig build test`. Commit this checkbox after verification.
