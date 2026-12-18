@@ -2,7 +2,7 @@ const std = @import("std");
 const model = @import("../../app/model.zig");
 const process = @import("process.zig");
 const TextSearchProvider = @import("interface.zig").TextSearchProvider;
-const utf16Offset = @import("highlight.zig").utf16Offset;
+const literal = @import("literal.zig");
 
 pub const CommitSearchProvider = struct {
     allocator: std.mem.Allocator,
@@ -71,12 +71,12 @@ pub const CommitSearchProvider = struct {
     fn appendRemoved(self: *const CommitSearchProvider, results: *Results, query: []const u8) !void {
         for (self.files, self.contents) |file, content| {
             if (content != .diff or content.diff.deleted_lines.len == 0) continue;
-            var remaining: ?[]const u8 = content.diff.oldFile.?.contents;
+            var remaining = content.diff.oldFile.?.contents;
             var line_number: usize = 1;
             for (content.diff.deleted_lines) |range| {
-                while (line_number < range.start) : (line_number += 1) _ = nextLine(&remaining) orelse return error.CommitSearchFailed;
+                while (line_number < range.start) : (line_number += 1) _ = literal.nextLine(&remaining) orelse return error.CommitSearchFailed;
                 for (0..range.count) |_| {
-                    const line = nextLine(&remaining) orelse return error.CommitSearchFailed;
+                    const line = literal.nextLine(&remaining) orelse return error.CommitSearchFailed;
                     try results.append(file.path, line_number, line, query, .old);
                     if (results.truncated) return;
                     line_number += 1;
@@ -102,17 +102,7 @@ const Results = struct {
             return;
         }
         self.remaining_bytes -= cost;
-        const spans = try self.allocator.alloc(model.TextSearchSpan, count);
-        const width = try utf16Offset(query, query.len);
-        var byte_offset: usize = 0;
-        var utf16_offset: usize = 0;
-        for (spans) |*span| {
-            const start = std.mem.indexOfPos(u8, line, byte_offset, query).?;
-            utf16_offset += try utf16Offset(line[byte_offset..start], start - byte_offset);
-            span.* = .{ .start = utf16_offset, .end = utf16_offset + width };
-            utf16_offset += width;
-            byte_offset = start + query.len;
-        }
+        const spans = try literal.spans(self.allocator, line, query, count);
         try self.matches.append(self.allocator, .{
             .path = try self.allocator.dupe(u8, path),
             .lineNumber = number,
@@ -128,17 +118,6 @@ fn takeField(bytes: *[]const u8, delimiter: u8) ?[]const u8 {
     const field = bytes.*[0..end];
     bytes.* = bytes.*[end + 1 ..];
     return field;
-}
-
-fn nextLine(remaining: *?[]const u8) ?[]const u8 {
-    var bytes = remaining.* orelse return null;
-    if (bytes.len == 0) return null;
-    if (takeField(&bytes, '\n')) |line| {
-        remaining.* = bytes;
-        return withoutCr(line);
-    }
-    remaining.* = null;
-    return bytes;
 }
 
 fn withoutCr(line: []const u8) []const u8 {

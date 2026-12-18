@@ -448,6 +448,7 @@ pub const TextSearchRequest = struct {
 /// Zero-based UTF-16 code-unit offsets into lineText; end is exclusive.
 /// Boundaries must not split a surrogate pair.
 pub const TextSearchSpan = struct { start: usize, end: usize };
+pub const TextSearchSide = enum { old, new };
 
 pub const TextSearchMatch = struct {
     /// Canonical path relative to the opened directory, with '/' separators.
@@ -457,7 +458,30 @@ pub const TextSearchMatch = struct {
     /// Valid UTF-8, without the LF or CRLF line terminator.
     lineText: []const u8,
     spans: []const TextSearchSpan,
-    side: enum { old, new } = .new,
+    side: TextSearchSide = .new,
+};
+
+pub const FileSearchMatch = struct {
+    lineNumber: usize,
+    side: TextSearchSide,
+    spans: []const TextSearchSpan,
+};
+
+pub const FileSearchResult = struct {
+    matches: []const FileSearchMatch = &.{},
+    count: usize = 0,
+    arena: ?std.heap.ArenaAllocator = null,
+
+    pub fn deinit(self: FileSearchResult) void {
+        if (self.arena) |storage| {
+            var arena = storage;
+            arena.deinit();
+        }
+    }
+
+    pub fn jsonStringify(self: FileSearchResult, writer: *std.json.Stringify) !void {
+        try writer.write(.{ .matches = self.matches, .count = self.count });
+    }
 };
 
 pub const TextSearchResult = struct {

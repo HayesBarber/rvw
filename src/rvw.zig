@@ -25,6 +25,7 @@ test {
     _ = @import("app/session_owner.zig");
     _ = @import("app/json_protocol.zig");
     _ = @import("provider/text_search/commit.zig");
+    _ = @import("provider/text_search/file.zig");
     _ = @import("provider/text_search/ripgrep.zig");
     _ = @import("provider/comment/memory.zig");
     _ = @import("provider/repository/interface.zig");

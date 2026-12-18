@@ -69,30 +69,81 @@ fn patchBody(output: []const u8) ![]const u8 {
 pub fn deletions(allocator: std.mem.Allocator, hunks: []const u8) ![]const model.DeletedLineRange {
     var ranges: std.ArrayList(model.DeletedLineRange) = .empty;
     errdefer ranges.deinit(allocator);
-    var old_line: usize = 0;
-    var lines = std.mem.splitScalar(u8, hunks, '\n');
-    while (lines.next()) |line| {
-        if (line.len == 0 and lines.peek() == null) break;
-        if (line.len == 0) return error.MalformedGitOutput;
-        switch (line[0]) {
-            '@' => {
-                if (!std.mem.startsWith(u8, line, "@@ -")) return error.MalformedGitOutput;
-                const end = std.mem.indexOfAny(u8, line[4..], ", ") orelse return error.MalformedGitOutput;
-                old_line = std.fmt.parseInt(usize, line[4..][0..end], 10) catch return error.MalformedGitOutput;
-            },
-            '-' => {
-                if (old_line == 0) return error.MalformedGitOutput;
-                if (ranges.items.len > 0 and ranges.items[ranges.items.len - 1].start + ranges.items[ranges.items.len - 1].count == old_line) {
-                    ranges.items[ranges.items.len - 1].count += 1;
-                } else {
-                    try ranges.append(allocator, .{ .start = old_line, .count = 1 });
-                }
-                old_line += 1;
-            },
-            ' ' => old_line += 1,
-            '+', '\\' => {},
-            else => return error.MalformedGitOutput,
-        }
+    var changes = ChangeIterator.init(hunks);
+    while (try changes.next()) |change| {
+        if (change.old.count != 0) try ranges.append(allocator, change.old);
     }
     return ranges.toOwnedSlice(allocator);
 }
+
+pub const Change = struct {
+    old: model.DeletedLineRange,
+    new: model.DeletedLineRange,
+};
+
+/// A run of changed lines that the split viewer places on the same rows.
+pub const ChangeIterator = struct {
+    lines: std.mem.SplitIterator(u8, .scalar),
+    old_line: usize = 0,
+    new_line: usize = 0,
+
+    pub fn init(hunks: []const u8) ChangeIterator {
+        return .{ .lines = std.mem.splitScalar(u8, hunks, '\n') };
+    }
+
+    pub fn next(self: *ChangeIterator) !?Change {
+        var change: ?Change = null;
+        while (self.lines.peek()) |line| {
+            if (line.len == 0) {
+                _ = self.lines.next();
+                if (self.lines.peek() != null) return error.MalformedGitOutput;
+                break;
+            }
+            switch (line[0]) {
+                '-', '+', '\\' => {},
+                else => if (change) |block| return block,
+            }
+            _ = self.lines.next();
+            switch (line[0]) {
+                '@' => {
+                    if (!std.mem.startsWith(u8, line, "@@ -")) return error.MalformedGitOutput;
+                    var fields = std.mem.tokenizeScalar(u8, line[3..], ' ');
+                    self.old_line = try hunkStart(fields.next() orelse return error.MalformedGitOutput, '-');
+                    self.new_line = try hunkStart(fields.next() orelse return error.MalformedGitOutput, '+');
+                },
+                '-', '+' => {
+                    if (self.old_line == 0 or self.new_line == 0) return error.MalformedGitOutput;
+                    if (change == null) change = .{
+                        .old = .{ .start = self.old_line, .count = 0 },
+                        .new = .{ .start = self.new_line, .count = 0 },
+                    };
+                    if (line[0] == '-') {
+                        change.?.old.count += 1;
+                        self.old_line += 1;
+                    } else {
+                        change.?.new.count += 1;
+                        self.new_line += 1;
+                    }
+                },
+                ' ' => {
+                    self.old_line += 1;
+                    self.new_line += 1;
+                },
+                '\\' => {},
+                else => return error.MalformedGitOutput,
+            }
+        }
+        return change;
+    }
+
+    fn hunkStart(field: []const u8, sign: u8) !usize {
+        if (field.len < 2 or field[0] != sign) return error.MalformedGitOutput;
+        var parts = std.mem.splitScalar(u8, field[1..], ',');
+        const start = std.fmt.parseInt(usize, parts.next().?, 10) catch return error.MalformedGitOutput;
+        const count = if (parts.next()) |value|
+            std.fmt.parseInt(usize, value, 10) catch return error.MalformedGitOutput
+        else
+            1;
+        return start + @intFromBool(count == 0);
+    }
+};
