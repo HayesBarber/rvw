@@ -570,6 +570,44 @@ textarea {
   overflow: hidden;
 }
 
+.diff-content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.diff-content > .diff-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.file-search-bar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.65rem;
+  border-bottom: 1px solid #414145;
+}
+
+.file-search-bar input {
+  flex: 1 1 16rem;
+  min-width: 0;
+  max-width: 24rem;
+}
+
+.file-search-bar button {
+  flex: 0 0 auto;
+  min-width: 1.75rem;
+}
+
+.file-search-status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 @media (max-width: 1100px) {
   .application-footer {
     gap: 6px;

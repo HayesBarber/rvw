@@ -128,6 +128,14 @@ fn reloadReview(handler: *Handler, req: *httpz.Request, res: *httpz.Response) !v
 }
 
 fn searchText(handler: *Handler, req: *httpz.Request, res: *httpz.Response) !void {
+    return dispatchSearch(handler, req, res, .search_text);
+}
+
+fn searchFileText(handler: *Handler, req: *httpz.Request, res: *httpz.Response) !void {
+    return dispatchSearch(handler, req, res, .search_file_text);
+}
+
+fn dispatchSearch(handler: *Handler, req: *httpz.Request, res: *httpz.Response, operation: std.meta.Tag(model.Request)) !void {
     const body = req.body() orelse
         return handler.failure(res, .bad_request, .malformed_request);
     var parsed = std.json.parseFromSlice(std.json.Value, res.arena, body, .{}) catch
@@ -135,10 +143,8 @@ fn searchText(handler: *Handler, req: *httpz.Request, res: *httpz.Response) !voi
     defer parsed.deinit();
     const request = json_protocol.decodeRequestValue(res.arena, parsed.value) catch
         return handler.failure(res, .bad_request, .malformed_request);
-    switch (request) {
-        .search_text => return handler.dispatchRequest(req, res, request),
-        else => return handler.failure(res, .bad_request, .malformed_request),
-    }
+    if (std.meta.activeTag(request) != operation) return handler.failure(res, .bad_request, .malformed_request);
+    return handler.dispatchRequest(req, res, request);
 }
 
 fn getFiles(handler: *Handler, req: *httpz.Request, res: *httpz.Response) !void {
@@ -309,6 +315,7 @@ pub fn serve(allocator: Allocator, io: std.Io, dispatcher: dispatcher_module.Dis
     router.get("/api/repository/pull-requests", listOpenPullRequests, .{});
     router.post("/api/review/reload", reloadReview, .{});
     router.post("/api/search/text", searchText, .{});
+    router.post("/api/search/file", searchFileText, .{});
     router.get("/api/diffs/:diff_id/files", getFileDiff, .{});
     router.get("/api/files", getFiles, .{});
     router.get("/api/files/not-ignored", getFilesNotIgnored, .{});
@@ -384,6 +391,76 @@ test "HTTP text search validates requests and returns empty results without exec
     try std.testing.expectEqual(std.http.Status.bad_request, errorStatus(.invalid_search_query));
     try std.testing.expectEqual(std.http.Status.service_unavailable, errorStatus(.search_unavailable));
     try std.testing.expectEqual(std.http.Status.internal_server_error, errorStatus(.search_failed));
+}
+
+test "HTTP file search uses the requested snapshot and rejects stale sessions" {
+    const allocator = std.testing.allocator;
+    const io = std.testing.io;
+    const Session = @import("../app/session.zig").Session;
+    const Owner = @import("../app/session_owner.zig").SessionOwner;
+    var repository = try @import("../testing/repository.zig").Repository.init(allocator);
+    defer repository.deinit();
+    try repository.write("file.txt", "before before\n");
+    const dense = try allocator.alloc(u8, 512 * 1024);
+    defer allocator.free(dense);
+    @memset(dense, 'a');
+    try repository.write("dense.txt", dense);
+    try repository.commit("base");
+    var owner = Owner.init(io, try Session.create(allocator, io, .{
+        .directory = repository.root,
+        .configuration = .{ .configuration = .{ .object = .empty }, .diagnostic = null },
+        .logger = @import("../log/log.zig").stderrLogger(allocator),
+    }));
+    defer owner.deinit();
+    var handler: Handler = .{ .dispatcher = owner.dispatcher() };
+    const Fixture = struct {
+        fn snapshot(target: *Owner, path: []const u8) !u64 {
+            const file_response = try target.dispatcher().dispatchScoped(.{ .get_file = .{ .path = path } }, 1);
+            defer file_response.deinit();
+            return file_response.response.file.snapshotId.?;
+        }
+
+        fn request(target: *Handler, ht: anytype, snapshot_id: u64, query: []const u8) !void {
+            ht.header("x-rvw-session", "1");
+            ht.json(.{ .type = "search_file_text", .snapshotId = snapshot_id, .query = query });
+            try searchFileText(target, ht.req, ht.res);
+        }
+    };
+    const first = try Fixture.snapshot(&owner, "file.txt");
+    try repository.write("file.txt", "after\n");
+    const second = try Fixture.snapshot(&owner, "file.txt");
+    {
+        var ht = httpz.testing.init(.{});
+        defer ht.deinit();
+        try Fixture.request(&handler, &ht, first, "before");
+        try ht.expectStatusCode(.ok);
+        try ht.expectBody(
+            \\{"matches":[{"lineNumber":1,"side":"new","spans":[{"start":0,"end":6},{"start":7,"end":13}]}],"count":2}
+        );
+    }
+    {
+        var ht = httpz.testing.init(.{});
+        defer ht.deinit();
+        try Fixture.request(&handler, &ht, second, "after");
+        try ht.expectStatusCode(.ok);
+        try ht.expectBody(
+            \\{"matches":[{"lineNumber":1,"side":"new","spans":[{"start":0,"end":5}]}],"count":1}
+        );
+    }
+    {
+        const dense_id = try Fixture.snapshot(&owner, "dense.txt");
+        var ht = httpz.testing.init(.{});
+        defer ht.deinit();
+        try Fixture.request(&handler, &ht, dense_id, "a");
+        try ht.expectStatusCode(.ok);
+        try std.testing.expect(std.mem.endsWith(u8, ht.res.body, "\"start\":524287,\"end\":524288}]}],\"count\":524288}"));
+    }
+    const reload = try owner.dispatcher().dispatchScoped(.{ .reload_review = .{} }, 1);
+    reload.deinit();
+    var stale = httpz.testing.init(.{});
+    defer stale.deinit();
+    try Fixture.request(&handler, &stale, first, "before");
+    try stale.expectStatusCode(.conflict);
 }
 
 test "real ripgrep results cross HTTP and native JSON transports in both modes" {

@@ -102,6 +102,7 @@ test "reload waits for response serialization and rejects requests from the old 
     try repository.write("file.txt", "new snapshot\n");
     const old_id = (try owner.active.core.dispatch(.get_diff_overview)).diff_overview.id;
     const scoped = try owner.dispatcher().dispatchScoped(.{ .get_file_diff = .{ .diff_id = old_id, .path = "file.txt" } }, 1);
+    const snapshot_id = scoped.response.file_diff.snapshotId.?;
     var scope_active = true;
     defer if (scope_active) scoped.deinit();
     const Replacement = struct {
@@ -143,6 +144,7 @@ test "reload waits for response serialization and rejects requests from the old 
     try std.testing.expect(replacement_task.failure == null);
     // Serialized bytes remain valid after the old session has been destroyed.
     try std.testing.expect(std.mem.indexOf(u8, encoded, "old snapshot") != null);
+    try std.testing.expectError(error.UnknownFile, owner.active.core.fileSnapshot(snapshot_id));
     const mutation: model.Request = .{ .create_comment = .{ .body = "stale", .target = .review } };
     try std.testing.expectError(error.StaleSession, owner.dispatcher().dispatchScoped(mutation, 1));
     try std.testing.expectError(error.StaleSession, owner.dispatcher().dispatchScoped(mutation, null));
@@ -162,6 +164,28 @@ test "reload waits for response serialization and rejects requests from the old 
     const current = try owner.dispatcher().dispatchScoped(.get_comments, 2);
     defer current.deinit();
     try std.testing.expectEqual(@as(usize, 0), current.response.comments.len);
+}
+
+test "file snapshots retain each version of an ordinary working-tree file" {
+    const allocator = std.testing.allocator;
+    const io = std.testing.io;
+    var repository = try @import("../testing/repository.zig").Repository.init(allocator);
+    defer repository.deinit();
+    try repository.write("file.txt", "first\n");
+    try repository.commit("base");
+    var owner = SessionOwner.init(io, try session_module.Session.create(allocator, io, testOptions(repository.root)));
+    defer owner.deinit();
+    const request: model.Request = .{ .get_file = .{ .path = "file.txt" } };
+    const first = try owner.dispatcher().dispatchScoped(request, 1);
+    const first_id = first.response.file.snapshotId.?;
+    first.deinit();
+    try repository.write("file.txt", "second\n");
+    const second = try owner.dispatcher().dispatchScoped(request, 1);
+    defer second.deinit();
+    const second_id = second.response.file.snapshotId.?;
+    try std.testing.expect(first_id != second_id);
+    try std.testing.expectEqualStrings("first\n", (try owner.active.core.fileSnapshot(first_id)).file.file.contents);
+    try std.testing.expectEqualStrings("second\n", (try owner.active.core.fileSnapshot(second_id)).file.file.contents);
 }
 
 test "native JSON scopes release the session on dispatch and serialization failures" {

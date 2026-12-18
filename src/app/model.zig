@@ -433,6 +433,7 @@ pub const FileDiff = struct {
     previousPath: ?[]const u8 = null,
     status: FileStatus,
     content: FileContent,
+    snapshotId: ?u64 = null,
 };
 
 /// Wire values also name the two provider modes.
@@ -447,6 +448,7 @@ pub const TextSearchRequest = struct {
 /// Zero-based UTF-16 code-unit offsets into lineText; end is exclusive.
 /// Boundaries must not split a surrogate pair.
 pub const TextSearchSpan = struct { start: usize, end: usize };
+pub const TextSearchSide = enum { old, new };
 
 pub const TextSearchMatch = struct {
     /// Canonical path relative to the opened directory, with '/' separators.
@@ -456,7 +458,30 @@ pub const TextSearchMatch = struct {
     /// Valid UTF-8, without the LF or CRLF line terminator.
     lineText: []const u8,
     spans: []const TextSearchSpan,
-    side: enum { old, new } = .new,
+    side: TextSearchSide = .new,
+};
+
+pub const FileSearchMatch = struct {
+    lineNumber: usize,
+    side: TextSearchSide,
+    spans: []const TextSearchSpan,
+};
+
+pub const FileSearchResult = struct {
+    matches: []const FileSearchMatch = &.{},
+    count: usize = 0,
+    arena: ?std.heap.ArenaAllocator = null,
+
+    pub fn deinit(self: FileSearchResult) void {
+        if (self.arena) |storage| {
+            var arena = storage;
+            arena.deinit();
+        }
+    }
+
+    pub fn jsonStringify(self: FileSearchResult, writer: *std.json.Stringify) !void {
+        try writer.write(.{ .matches = self.matches, .count = self.count });
+    }
 };
 
 pub const TextSearchResult = struct {
@@ -496,6 +521,7 @@ pub const Request = union(enum) {
     get_files,
     get_files_not_ignored,
     search_text: TextSearchRequest,
+    search_file_text: struct { snapshot_id: u64, query: []const u8 },
     get_file: struct { path: []const u8 },
     get_file_diff: struct {
         diff_id: []const u8,
@@ -569,6 +595,7 @@ pub const Response = union(enum) {
     pull_request_list: PullRequestListResult,
     files: []const []const u8,
     text_search: TextSearchResult,
+    file_text_search: FileSearchResult,
     file: FileDiff,
     file_diff: FileDiff,
     comments: []const Comment,
@@ -592,6 +619,7 @@ pub const Response = union(enum) {
 };
 
 pub const maximum_session_id: u64 = 9007199254740991;
+pub const maximum_snapshot_id: u64 = maximum_session_id;
 
 const ErrorDefinition = struct {
     errors: []const anyerror = &.{},

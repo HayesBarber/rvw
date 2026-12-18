@@ -14,8 +14,28 @@ import {
   listCommits,
   listOpenPullRequests,
   reloadReview,
+  searchFileText,
   searchText,
 } from './api.js'
+
+test('file search sends the snapshot ID and query over both transports', async (t) => {
+  const previousWindow = globalThis.window
+  t.after(() => { globalThis.window = previousWindow })
+  const request = { type: 'search_file_text', snapshotId: 42, query: 'find' }
+  const result = { matches: [{ lineNumber: 4, side: 'old', spans: [{ start: 2, end: 6 }] }], count: 1 }
+  globalThis.window = { webkit: { messageHandlers: { native: {
+    postMessage: async (body) => { assert.deepEqual(body, request); return result },
+  } } } }
+  assert.deepEqual(await searchFileText(42, 'find'), result)
+  globalThis.window = {}
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, '/api/search/file')
+    assert.equal(options.method, 'POST')
+    assert.deepEqual(JSON.parse(options.body), request)
+    return { ok: true, json: async () => result }
+  })
+  assert.deepEqual(await searchFileText(42, 'find'), result)
+})
 
 test('launch intent uses the shared read and acknowledgement routes on both transports', async () => {
   const previousWindow = globalThis.window

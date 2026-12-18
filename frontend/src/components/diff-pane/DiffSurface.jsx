@@ -27,6 +27,14 @@ const diffCursorCSS = `
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+
+  [data-line] span[data-rvw-search-match] {
+    position: absolute;
+    pointer-events: none;
+    background-color: rgb(255 193 69 / 34%);
+    box-shadow: inset 0 0 0 1px rgb(255 193 69 / 88%);
+    border-radius: 2px;
+  }
 `
 
 const baseOptions = {
@@ -56,6 +64,7 @@ export default function DiffSurface({
   onPostRender,
   onSelectLines,
   wrapLines = true,
+  revealSearchContext = false,
 }) {
   const options = useMemo(() => ({
     ...baseOptions,
@@ -69,13 +78,14 @@ export default function DiffSurface({
     onLineSelectionEnd: onSelectLines,
     onPostRender,
   }), [expandUnchanged, onBeginComment, onPostRender, onSelectLines, wrapLines])
+  const parsedDiff = (revealSearchContext && fileDiff.searchContextDiff) || fileDiff.parsedDiff
 
   return (
     <Virtualizer className="diff-scroll">
       {fileDiff.content.kind === 'diff' ? (
         <FileDiff
           key={expandUnchanged ? 'expanded' : 'collapsed'}
-          fileDiff={fileDiff.parsedDiff}
+          fileDiff={parsedDiff}
           lineAnnotations={lineAnnotations}
           metrics={metrics}
           selectedLines={selectedLines}

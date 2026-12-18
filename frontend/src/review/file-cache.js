@@ -22,6 +22,16 @@ function parseReviewedDiff(file, parseDiff) {
   return patch
 }
 
+function prepareReviewedDiff(file, parseDiff) {
+  const parsedDiff = parseReviewedDiff(file, parseDiff)
+  const hasContextOnly = file.content.patchHunks && parsedDiff.hunks.length &&
+    parsedDiff.hunks.every((hunk) => hunk.hunkContent.every((block) => block.type === 'context'))
+  if (!hasContextOnly) return { ...file, parsedDiff }
+  const { oldFile, newFile } = file.content
+  const collapsedDiff = parseDiff(oldFile, newFile)
+  return { ...file, parsedDiff: collapsedDiff, searchContextDiff: { ...parsedDiff, type: collapsedDiff.type } }
+}
+
 // Match navigation order, nearest first, without wrapping at either end.
 export function nearbyFilePaths(paths, selected) {
   const index = paths.indexOf(selected)
@@ -142,7 +152,7 @@ export function createReviewFileCache({
         }
         if (!valid()) return null
         const prepared = file.content.kind === 'diff'
-          ? { ...file, parsedDiff: parseReviewedDiff(file, parseDiff) }
+          ? prepareReviewedDiff(file, parseDiff)
           : file
         if (file.content.kind !== 'unavailable') {
           entries.set(key, prepared)

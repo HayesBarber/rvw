@@ -239,9 +239,9 @@ test "selected Git handles every review stage and remains selected on reload" {
     for (files) |path| try std.testing.expect(!std.mem.eql(u8, path, "ignored.txt"));
     const calls = try repository.temporary.dir.readFileAlloc(io, ".git/tools with spaces/custom git.calls", allocator, .unlimited);
     defer allocator.free(calls);
-    // Root discovery, HEAD, metadata, untracked files, old contents, visible files.
-    try std.testing.expectEqual(@as(usize, 6), std.mem.count(u8, calls, "\n"));
-    for ([_][]const u8{ "--show-toplevel", "HEAD^{commit}", " diff ", "ls-files --others", " show ", "ls-files --cached" }) |command| {
+    // Root discovery, HEAD, metadata, untracked files, old contents, patch, visible files.
+    try std.testing.expectEqual(@as(usize, 7), std.mem.count(u8, calls, "\n"));
+    for ([_][]const u8{ "--show-toplevel", "HEAD^{commit}", " diff ", "ls-files --others", " show ", "--no-index", "ls-files --cached" }) |command| {
         try std.testing.expect(std.mem.indexOf(u8, calls, command) != null);
     }
     try repository.write("file.txt", "reloaded\n");
