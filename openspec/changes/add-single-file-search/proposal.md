@@ -20,4 +20,4 @@ Reviewers need to find text in the file they are reading and continue the review
 
 ## Impact
 
-The change affects the application action catalog, keymap, diff pane, renderer integration, and keyboard documentation. Find in File uses the content that the viewer already loads. The codebase search keeps its current search scope and actions.
+The change affects the Zig search provider, review file loading, the request protocol, and the diff pane. Zig will reuse the existing literal matching logic where possible and search the same file snapshot and diff hunks that it supplies to the viewer. The application action catalog, keymap, and keyboard documentation will cover the new actions. Codebase search keeps its current scope and actions.

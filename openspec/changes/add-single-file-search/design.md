@@ -4,14 +4,15 @@
 
 The action dispatcher gives the active overlay exclusive access to actions. In the workspace, the dispatcher checks the focused surface and then the global handlers. Action scopes control binding conflicts.
 
-The diff pane has the full text and parsed hunks for changed files. It has the loaded source text for ordinary files. The renderer shows only part of that content at a time. The existing line navigation can reveal collapsed context and place the review cursor on either side.
+The Zig review provider stores the text of changed files. It supplies Git hunks and deleted line ranges for commit comparisons. The frontend currently derives working-tree hunks from the old and new text. The file provider reads ordinary working-tree files on demand. The existing line navigation can reveal collapsed context and place the review cursor on either side.
 
 ## Goals / Non-Goals
 
 **Goals**
 
 - Use the existing catalog, dispatcher, and diff pane action adapter.
-- Use the loaded file as the source of truth for matching and the review cursor for line navigation.
+- Match text in Zig using the same file snapshot and diff hunks as the viewer.
+- Reuse literal matching from commit search and use the existing review cursor for line navigation.
 - Keep query input, match navigation, and review focus independent of the bar's visibility.
 
 **Non-Goals**
@@ -38,13 +39,23 @@ Render the bar as a row above the scroll region that contains the file header an
 
 Give the input an accessible name and announce the match position and count. Use native buttons for Previous Match, Next Match, and Close. Keep text editing and IME composition on the normal input path. Enter and Shift+Enter in the input invoke the same navigation actions as the buttons and keep focus in the field. Escape closes the bar from its controls. Close returns focus to the diff pane without scrolling it.
 
-### Match the loaded source and keep the search with that file
+### Use one file snapshot for search and display
 
-Keep the query, matches, and active match in the diff pane. Track bar visibility separately. Clear the search when the displayed file changes and guard against using results from a previous file load. A successful review replacement reloads the document, which also clears the search. The close action keeps the search state for the current file.
+Return a session-scoped snapshot ID with each readable file response. Let the ID refer to the immutable bytes already owned by the review or file provider. Distinguish successive reads of the same ordinary working-tree path, which can return different bytes. Reuse existing storage without copying file text for each query. Keep the ID valid while the corresponding file response can be shown from the viewer cache. Release snapshot references with the review session.
 
-Use source lines with their original text and full source line numbers. For a diff, walk the parsed hunks and the gaps between them. Use target lines for context and additions. Include base lines only from deletion ranges. Traverse split rows from top to bottom and use the base side first when a row has matches on both sides. Within a line, order occurrences from left to right. Each occurrence has a side, line number, and start and end offsets. Use the same ordering to find the first match at or after the cursor when the query changes.
+For a two-sided diff with text changes, supply canonical hunk data from Zig. Keep the existing commit patch path. For a working-tree diff, generate the patch once from the old and new bytes captured by the review. Use the configured Git executable and the existing patch path where possible. Git can compare temporary copies of the captured bytes without reading the live file again. Cover equal text and one-sided changes with explicit empty or whole-side layouts. Use the same patch data to derive base deletion ranges and split-row positions in Zig and to render the diff in the viewer.
 
-The codebase search endpoint provides line results across a review. The open file already supplies the text and diff structure needed for occurrence-level results, including virtual rows and context that is collapsed. Matching in the pane uses the same snapshot as the viewer and avoids a second read.
+### Match and order occurrences in Zig
+
+Add a single-file search operation to the existing session-scoped request protocol. Accept a snapshot ID and query. Resolve the ID in the active session and reject IDs that the session does not own. Run the matcher on the snapshot's source text. A query does not open the live path, run a repository search, or regenerate the patch.
+
+Extract the literal span logic from commit search and reuse its UTF-16 offset conversion. Reuse the deleted line range traversal where possible. Search all target lines and only the base lines in deletion ranges. For a deleted file, use the entire base side. For a plain file, use source order. For a diff, return matches in split-row order, with the base side first on the same row. Order occurrences on a line from left to right. Keep the existing repository search providers and their result limits.
+
+Return ordered groups with side, source line number, and UTF-16 spans. Include the total occurrence count. The viewer already has the line text and path. Keep response data request-owned and verify a dense query at the supported file size so the viewer can navigate every match and report the full count.
+
+### Keep the search state with the displayed file
+
+The diff pane keeps the query, results, active match, and bar visibility. It sends a request when the query changes and uses source locations to select the first result on or after the diff cursor row. Use the existing search request pattern to ignore responses for earlier queries, file snapshots, and review sessions. An empty query clears the results. A successful review replacement reloads the document and clears the search. Closing the bar keeps the search state and result navigation for the current file.
 
 ### Reveal and mark the active occurrence
 
@@ -55,7 +66,8 @@ After the renderer lays out the active line, locate its source text using the li
 ## Risks / Trade-offs
 
 - **Virtual rows and syntax tokens.** Test two matches on one row, a match across token boundaries, wrapped text, and a match outside the horizontal viewport. Verify the range and cursor still identify the same occurrence after a render.
-- **Diff alignment.** Test replacement blocks, deletions, renames, and collapsed context before and after a hunk. Use real source line positions to avoid counting unchanged text twice or jumping to the other side.
+- **Diff alignment.** Test replacement blocks, deletions, renames, and collapsed context before and after a hunk. Include repeated lines with more than one possible alignment. Check that search uses the same deletion ranges and row order as the rendered patch.
+- **Snapshot lifetime.** Test a working-tree edit after the file opens. The existing snapshot must return its original matches. A newly loaded version must return its own matches. Test that review replacement rejects old snapshot IDs and that late responses cannot move the cursor in a different file.
 - **Bar height and focus.** Verify that opening and closing the bar keeps the renderer mounted and preserves the current line. Check in the macOS app that Command+F reaches the action and that Escape and text composition behave in the search field.
 
 ## Migration Plan
