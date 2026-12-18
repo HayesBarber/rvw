@@ -39,6 +39,7 @@ test('reviewed hunks keep their original removal and full context for an edited 
   const oldFile = contents('old\tfile', 'same\ncontext\nsame\ntail')
   const newFile = contents('new\nfile', 'same\ncontext\ntail')
   const cache = createReviewFileCache({
+    parseDiff: () => assert.fail('The viewer must use the supplied hunks'),
     fetchDiff: async () => ({
       path: newFile.name,
       content: { kind: 'diff', oldFile, newFile, patchHunks: '@@ -3 +2,0 @@\n-same\n' },

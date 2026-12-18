@@ -3,7 +3,7 @@
 ## 1. Share file snapshots and hunks
 
 - [x] 1.1 Add session-scoped IDs for loaded text snapshots and retain them for cached file views. Test that a second read of an edited working-tree file gets a distinct ID and that review replacement rejects old IDs. Run the backend file, protocol, and session tests. Commit the change with this checkbox checked.
-- [ ] 1.2 Supply canonical working-tree hunks from the captured old and new text. Have the viewer consume the backend patch used to derive deletion ranges and preserve the existing commit patch path. Test replacement blocks with repeated text, renames, one-sided changes, and equal text. Run the Zig diff and frontend file-cache tests. Commit the change with this checkbox checked.
+- [x] 1.2 Supply canonical working-tree hunks from the captured old and new text. Have the viewer consume the backend patch used to derive deletion ranges and preserve the existing commit patch path. Test replacement blocks with repeated text, renames, one-sided changes, and equal text. Run the Zig diff and frontend file-cache tests. Commit the change with this checkbox checked.
 
 ## 2. Search the snapshot in Zig
 
