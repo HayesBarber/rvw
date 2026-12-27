@@ -22,6 +22,8 @@ pub fn load(
     return patchBody(output);
 }
 
+/// Git needs two paths for --no-index. Use the captured bytes for both paths
+/// because a worktree edit can occur after the review loads.
 pub fn fromCapturedText(
     allocator: std.mem.Allocator,
     io: std.Io,
@@ -89,7 +91,9 @@ pub const Change = struct {
     new: model.DeletedLineRange,
 };
 
-/// A run of changed lines that the split viewer places on the same rows.
+/// Return each block of removed and added lines in the patch. The split viewer
+/// pairs the first removal with the first addition, then the second pair, etc.
+/// Search uses this order to visit both sides and count unchanged lines once.
 pub const ChangeIterator = struct {
     lines: std.mem.SplitIterator(u8, .scalar),
     old_line: usize = 0,
@@ -152,6 +156,7 @@ pub const ChangeIterator = struct {
             std.fmt.parseInt(usize, value, 10) catch return error.MalformedGitOutput
         else
             1;
+        // An empty range names the line before the insertion or deletion.
         return start + @intFromBool(count == 0);
     }
 };

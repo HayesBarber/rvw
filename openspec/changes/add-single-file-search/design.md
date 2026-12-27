@@ -47,7 +47,9 @@ For a two-sided diff with text changes, supply canonical hunk data from Zig. Kee
 
 Add a single-file search operation to the existing session-scoped request protocol. Accept a snapshot ID and query. Resolve the ID in the active session and reject IDs that the session does not own. Run the matcher on the snapshot's source text. A query does not open the live path, run a repository search, or regenerate the patch.
 
-Extract the literal span logic from commit search and reuse its UTF-16 offset conversion. Reuse the deleted line range traversal where possible. Search all target lines and only the base lines in deletion ranges. For a deleted file, use the entire base side. For a plain file, use source order. For a diff, return matches in split-row order, with the base side first on the same row. Order occurrences on a line from left to right. Keep the existing repository search providers and their result limits.
+The session supplies a `FileSearchProvider` to the core for all review sources. It accepts the loaded file content and the query. Repository search providers accept a directory and a query. They keep their current result limits.
+
+Share the literal span logic and UTF-16 offset conversion with commit search. Use the same patch iterator to identify deleted lines and order matches. Search all target lines and only the base lines in deletion ranges. For a deleted file, use the entire base side. For a plain file, use source order. For a diff, return matches in split-row order, with the base side first on the same row. Order occurrences on a line from left to right.
 
 Return ordered groups with side, source line number, and UTF-16 spans. Include the total occurrence count. The viewer already has the line text and path. Keep response data request-owned and verify a dense query at the supported file size so the viewer can navigate every match and report the full count.
 

@@ -114,6 +114,8 @@ pub const GitProvider = struct {
         return error.UnknownFile;
     }
 
+    /// Prepare the patch on first display so opening a review does not run Git
+    /// for every working-tree file. The viewer and search reuse these hunks.
     fn preparePatch(self: *GitProvider, io: Io, content: *model.FileContent) !void {
         if (content.* != .diff or content.diff.patchHunks != null) return;
         const old = content.diff.oldFile orelse return;
@@ -126,6 +128,8 @@ pub const GitProvider = struct {
         };
         const allocator = self.arena.allocator();
         if (std.mem.eql(u8, old.contents, new.contents)) {
+            // A pure rename has no changed rows. The viewer needs a context
+            // row to reveal a match in the unchanged text.
             if (new.contents.len != 0) content.diff.patchHunks = try patch.contextHunk(allocator, new.contents);
             return;
         }

@@ -16,3 +16,21 @@ pub const TextSearchProvider = struct {
         return self.vtable.search(self.context, io, directory, query);
     }
 };
+
+/// Search the loaded snapshot. Each result identifies a side, line, and all
+/// occurrences on that line. The caller releases the result with deinit().
+pub const FileSearchProvider = struct {
+    context: *anyopaque,
+    vtable: *const VTable,
+
+    pub const VTable = struct {
+        search: *const fn (*anyopaque, model.FileContent, []const u8) anyerror!model.FileSearchResult,
+    };
+
+    pub fn search(self: FileSearchProvider, content: model.FileContent, query: []const u8) !model.FileSearchResult {
+        if (!model.validTextSearchQuery(query)) return error.InvalidSearchQuery;
+        if (content == .unavailable) return error.UnknownFile;
+        if (query.len == 0) return .{};
+        return self.vtable.search(self.context, content, query);
+    }
+};

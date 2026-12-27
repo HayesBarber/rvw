@@ -1,6 +1,8 @@
+// Zig returns UTF-16 offsets for the entire source line. The highlighter splits
+// that line into syntax tokens. DOM ranges use offsets within each text node.
 export function rangeForFileSearchSpan(line, { start, end }) {
   const document = line.ownerDocument
-  const walker = document.createTreeWalker(line, 4)
+  const walker = document.createTreeWalker(line, document.defaultView.NodeFilter.SHOW_TEXT)
   const range = document.createRange()
   let offset = 0
   let started = false
@@ -25,6 +27,7 @@ function revealHorizontally(line, rect) {
   if (!code) return
   const bounds = code.getBoundingClientRect()
   const gutter = code.querySelector('[data-gutter]')?.getBoundingClientRect()
+  // The fixed gutter can cover the start of an unwrapped match.
   const left = Math.max(bounds.left, gutter?.right ?? bounds.left)
   if (rect.left < left || rect.right > bounds.right) {
     code.scrollLeft += rect.left - left - 8
@@ -41,16 +44,20 @@ export function createFileSearchHighlight() {
     paint(node, match, isDiff, reveal) {
       this.clear()
       if (!match || !node?.shadowRoot) return false
+      // The same line number can refer to different text on each side of a split diff.
       const side = match.side === 'old' ? 'deletions' : 'additions'
       const row = `[data-line="${match.lineNumber}"]`
       const line = node.shadowRoot.querySelector(isDiff ? `[data-${side}] ${row}, [data-unified] ${row}` : row)
       if (!line) return false
       const range = rangeForFileSearchSpan(line, match.span)
       if (!range) return false
-      const rects = Array.from(range.getClientRects()).filter((rect) => rect.width > 0 && rect.height > 0)
-      if (!rects.length) return false
-      if (reveal) revealHorizontally(line, rects[0])
-      // Read coordinates after any immediate horizontal scroll.
+      if (reveal) {
+        const first = Array.from(range.getClientRects()).find((rect) => rect.width > 0 && rect.height > 0)
+        if (!first) return false
+        revealHorizontally(line, first)
+      }
+      // A range can cross several tokens or wrapped rows. After scrolling,
+      // convert each visible rectangle to a position relative to the source line.
       const bounds = line.getBoundingClientRect()
       const marksFragment = line.ownerDocument.createDocumentFragment()
       for (const rect of range.getClientRects()) {
@@ -65,6 +72,7 @@ export function createFileSearchHighlight() {
         marks.push(mark)
         marksFragment.append(mark)
       }
+      if (!marks.length) return false
       line.append(marksFragment)
       return true
     },

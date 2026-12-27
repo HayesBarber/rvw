@@ -18,6 +18,7 @@ pub const Core = struct {
     pull_request_provider: provider_module.pull_request.PullRequestProvider,
     text_search_ignore_aware_provider: provider_module.text_search.TextSearchProvider,
     text_search_all_files_provider: provider_module.text_search.TextSearchProvider,
+    file_search_provider: provider_module.text_search.FileSearchProvider,
     comment_provider: provider_module.comment.CommentProvider,
     clipboard: output.Clipboard,
     logger: log.Logger,
@@ -39,6 +40,7 @@ pub const Core = struct {
         pull_request_provider: provider_module.pull_request.PullRequestProvider,
         text_search_ignore_aware_provider: provider_module.text_search.TextSearchProvider,
         text_search_all_files_provider: provider_module.text_search.TextSearchProvider,
+        file_search_provider: provider_module.text_search.FileSearchProvider,
         comment_provider: provider_module.comment.CommentProvider,
         clipboard: output.Clipboard,
         logger: log.Logger,
@@ -52,6 +54,7 @@ pub const Core = struct {
             .pull_request_provider = pull_request_provider,
             .text_search_ignore_aware_provider = text_search_ignore_aware_provider,
             .text_search_all_files_provider = text_search_all_files_provider,
+            .file_search_provider = file_search_provider,
             .comment_provider = comment_provider,
             .clipboard = clipboard,
             .logger = logger,
@@ -133,8 +136,7 @@ pub const Core = struct {
                 };
                 break :blk .{ .text_search = try search_provider.search(self.io, self.review_provider.repositoryRoot(), details.query) };
             },
-            .search_file_text => |details| .{ .file_text_search = try provider_module.text_search.file.search(
-                self.allocator,
+            .search_file_text => |details| .{ .file_text_search = try self.file_search_provider.search(
                 try self.fileSnapshot(details.snapshot_id),
                 details.query,
             ) },
@@ -467,6 +469,7 @@ test "core routes file listings and text search through their providers" {
     var pull_requests: provider_module.pull_request.github_cli.GitHubCliProvider = .{ .allocator = std.testing.allocator };
     var search_ignore_aware: provider_module.text_search.ripgrep.RipgrepProvider = .{ .allocator = std.testing.allocator, .mode = .@"ignore-aware" };
     var search_all_files: provider_module.text_search.ripgrep.RipgrepProvider = .{ .allocator = std.testing.allocator, .mode = .@"all-files" };
+    var file_search: provider_module.text_search.file.LiteralFileSearchProvider = .{ .allocator = std.testing.allocator };
     var core = Core.init(
         std.testing.allocator,
         threaded.io(),
@@ -475,6 +478,7 @@ test "core routes file listings and text search through their providers" {
         pull_requests.interface(),
         search_ignore_aware.interface(),
         search_all_files.interface(),
+        file_search.interface(),
         comments.interface(),
         .{ .context = &all_context, .vtable = &noop_clipboard_vtable },
         .{
@@ -531,6 +535,34 @@ test "core routes file listings and text search through their providers" {
     const visible_files = (try core.dispatch(.get_files_not_ignored)).files;
     try std.testing.expectEqual(@as(usize, 1), visible_files.len);
     try std.testing.expectEqualStrings("a.txt", visible_files[0]);
+
+    const RecordingFileSearch = struct {
+        calls: usize = 0,
+        fn search(ptr: *anyopaque, content: model.FileContent, query: []const u8) !model.FileSearchResult {
+            const self: *@This() = @ptrCast(@alignCast(ptr));
+            self.calls += 1;
+            try std.testing.expectEqualStrings("captured text", content.file.file.contents);
+            try std.testing.expectEqualStrings("text", query);
+            return .{};
+        }
+    };
+    var recording: RecordingFileSearch = .{};
+    core.file_search_provider = .{ .context = &recording, .vtable = &.{ .search = RecordingFileSearch.search } };
+    const snapshot = try core.registerFileSnapshot(.{
+        .path = "a.txt",
+        .status = .unchanged,
+        .content = .{ .file = .{ .file = .{ .name = "a.txt", .contents = "captured text" } } },
+    });
+    const id = snapshot.snapshotId.?;
+    try std.testing.expectError(error.UnknownFile, core.dispatch(.{ .search_file_text = .{ .snapshot_id = 0, .query = "text" } }));
+    try std.testing.expectError(error.InvalidSearchQuery, core.dispatch(.{ .search_file_text = .{ .snapshot_id = id, .query = "a\nb" } }));
+    const empty = try core.dispatch(.{ .search_file_text = .{ .snapshot_id = id, .query = "" } });
+    defer empty.deinit();
+    try std.testing.expectEqual(@as(usize, 0), empty.file_text_search.count);
+    try std.testing.expectEqual(@as(usize, 0), recording.calls);
+    const response = try core.dispatch(.{ .search_file_text = .{ .snapshot_id = id, .query = "text" } });
+    defer response.deinit();
+    try std.testing.expectEqual(@as(usize, 1), recording.calls);
 }
 
 test "core lists current repository data without changing working-tree, range, or PR reviews" {
@@ -610,6 +642,7 @@ test "core lists current repository data without changing working-tree, range, o
         var search_ignore_aware: provider_module.text_search.ripgrep.RipgrepProvider = .{ .allocator = std.testing.allocator, .mode = .@"ignore-aware" };
         var search_all_files: provider_module.text_search.ripgrep.RipgrepProvider = .{ .allocator = std.testing.allocator, .mode = .@"all-files" };
         var context: u8 = 0;
+        var file_search: provider_module.text_search.file.LiteralFileSearchProvider = .{ .allocator = std.testing.allocator };
         var core = Core.init(
             std.testing.allocator,
             std.testing.io,
@@ -618,6 +651,7 @@ test "core lists current repository data without changing working-tree, range, o
             pull_requests.interface(),
             search_ignore_aware.interface(),
             search_all_files.interface(),
+            file_search.interface(),
             comments.interface(),
             .{ .context = &context, .vtable = &noop_clipboard_vtable },
             .{ .allocator = std.testing.allocator, .context = &context, .vtable = &silent_logger_vtable },
@@ -794,6 +828,7 @@ test "core edits and deletes only the requested comment with useful errors" {
         var pull_requests: provider_module.pull_request.github_cli.GitHubCliProvider = .{ .allocator = std.testing.allocator };
         var search_ignore_aware: provider_module.text_search.ripgrep.RipgrepProvider = .{ .allocator = std.testing.allocator, .mode = .@"ignore-aware" };
         var search_all_files: provider_module.text_search.ripgrep.RipgrepProvider = .{ .allocator = std.testing.allocator, .mode = .@"all-files" };
+        var file_search: provider_module.text_search.file.LiteralFileSearchProvider = .{ .allocator = std.testing.allocator };
         var core = Core.init(
             std.testing.allocator,
             threaded.io(),
@@ -802,6 +837,7 @@ test "core edits and deletes only the requested comment with useful errors" {
             pull_requests.interface(),
             search_ignore_aware.interface(),
             search_all_files.interface(),
+            file_search.interface(),
             comments.interface(),
             .{ .context = &context, .vtable = &TestDependencies.clipboard_vtable },
             .{
@@ -937,6 +973,7 @@ test "core copies validated file paths exactly without accessing the file" {
     var pull_requests: provider_module.pull_request.github_cli.GitHubCliProvider = .{ .allocator = std.testing.allocator };
     var search_ignore_aware: provider_module.text_search.ripgrep.RipgrepProvider = .{ .allocator = std.testing.allocator, .mode = .@"ignore-aware" };
     var search_all_files: provider_module.text_search.ripgrep.RipgrepProvider = .{ .allocator = std.testing.allocator, .mode = .@"all-files" };
+    var file_search: provider_module.text_search.file.LiteralFileSearchProvider = .{ .allocator = std.testing.allocator };
     var core = Core.init(
         std.testing.allocator,
         threaded.io(),
@@ -945,6 +982,7 @@ test "core copies validated file paths exactly without accessing the file" {
         pull_requests.interface(),
         search_ignore_aware.interface(),
         search_all_files.interface(),
+        file_search.interface(),
         comments.interface(),
         .{ .context = &dependencies, .vtable = &TestDependencies.clipboard_vtable },
         .{
@@ -1079,6 +1117,7 @@ test "core copies comments with configured text and type descriptions" {
     const configuration = try std.json.parseFromSliceLeaky(std.json.Value, arena.allocator(),
         \\{"comments":{"intro":"Review first\nThen fix","outro":"Summarize"}}
     , .{});
+    var file_search: provider_module.text_search.file.LiteralFileSearchProvider = .{ .allocator = std.testing.allocator };
     var core = Core.init(
         std.testing.allocator,
         threaded.io(),
@@ -1087,6 +1126,7 @@ test "core copies comments with configured text and type descriptions" {
         pull_requests.interface(),
         search_ignore_aware.interface(),
         search_all_files.interface(),
+        file_search.interface(),
         comments.interface(),
         .{ .context = &dependencies, .vtable = &TestDependencies.clipboard_vtable },
         .{ .allocator = std.testing.allocator, .context = &dependencies, .vtable = &TestDependencies.logger_vtable },

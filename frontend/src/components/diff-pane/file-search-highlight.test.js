@@ -8,6 +8,7 @@ test('an exact search range starts and ends inside syntax token text nodes', () 
     const remaining = [...nodes]
     const points = []
     const line = { ownerDocument: {
+      defaultView: { NodeFilter: { SHOW_TEXT: 4 } },
       createTreeWalker: () => ({ nextNode: () => remaining.shift() }),
       createRange: () => ({
         setStart: (node, offset) => points.push([nodes.indexOf(node), offset]),
