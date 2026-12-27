@@ -632,6 +632,7 @@ const error_definitions = .{
     .unknown_operation = ErrorDefinition{ .message = "Unknown operation" },
     .unknown_diff = ErrorDefinition{ .errors = &.{error.UnknownDiff}, .message = "Unknown diff" },
     .unknown_file = ErrorDefinition{ .errors = &.{error.UnknownFile}, .message = "Unknown file" },
+    .diff_cleanup_failed = ErrorDefinition{ .errors = &.{error.DiffCleanupFailed}, .message = "Rvw could not remove the temporary directory used for this diff." },
     .invalid_comment = ErrorDefinition{ .errors = &.{error.InvalidComment}, .message = "Comment body or target is invalid" },
     .invalid_comment_id = ErrorDefinition{ .errors = &.{error.InvalidCommentId}, .message = "Comment ID is invalid" },
     .unknown_comment = ErrorDefinition{ .errors = &.{error.UnknownComment}, .message = "Comment was not found" },

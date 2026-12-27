@@ -43,6 +43,8 @@ Return a session-scoped snapshot ID with each readable file response. Let the ID
 
 For a two-sided diff with text changes, supply canonical hunk data from Zig. Keep the existing commit patch path. For a working-tree diff, generate the patch once from the old and new bytes captured by the review. Use the configured Git executable and the existing patch path where possible. Git can compare temporary copies of the captured bytes without reading the live file again. Cover equal text and one-sided changes with explicit empty or whole-side layouts. Use the same patch data to derive base deletion ranges and split-row positions in Zig and to render the diff in the viewer.
 
+For working-tree comparisons, write the two captured versions to a private directory in the system temporary directory. Use an absolute `TMPDIR` or fall back to `/tmp`. Remove the directory before returning the Git result, including on failure. Block cancellation during cleanup and report deletion failures. A forced exit can interrupt cleanup.
+
 ### Match and order occurrences in Zig
 
 Add a single-file search operation to the existing session-scoped request protocol. Accept a snapshot ID and query. Resolve the ID in the active session and reject IDs that the session does not own. Run the matcher on the snapshot's source text. A query does not open the live path, run a repository search, or regenerate the patch.

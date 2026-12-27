@@ -32,35 +32,124 @@ pub fn fromCapturedText(
     old: []const u8,
     new: []const u8,
 ) ![]const u8 {
-    // A private directory keeps the temporary source copies out of the worktree.
-    const temporary_root = std.mem.span(std.c.getenv("TMPDIR") orelse "/tmp");
-    var parent = try std.Io.Dir.cwd().openDir(io, temporary_root, .{});
+    const configured = std.mem.span(std.c.getenv("TMPDIR") orelse "/tmp");
+    const temporary_root = if (std.fs.path.isAbsolute(configured)) configured else "/tmp";
+    var parent = try std.Io.Dir.openDirAbsolute(io, temporary_root, .{});
     defer parent.close(io);
-    var random: u128 = undefined;
-    io.random(std.mem.asBytes(&random));
-    const prefix = "rvw-diff-";
-    var name: [prefix.len + 32]u8 = undefined;
-    name[0..prefix.len].* = prefix.*;
-    name[prefix.len..].* = std.fmt.hex(random);
-    try parent.createDir(io, &name, .fromMode(0o700));
-    defer parent.deleteTree(io, &name) catch {};
-    var directory = try parent.openDir(io, &name, .{});
-    defer directory.close(io);
-    try directory.writeFile(io, .{ .sub_path = "old", .data = old });
-    try directory.writeFile(io, .{ .sub_path = "new", .data = new });
+    const diff: CapturedDiff = .{ .root = root, .executable = executable, .old = old, .new = new };
+    return diff.run(allocator, io, parent);
+}
 
-    var temporary = std.heap.ArenaAllocator.init(allocator);
-    defer temporary.deinit();
-    const scratch = temporary.allocator();
-    const path = try directory.realPathFileAlloc(io, ".", scratch);
-    const old_path = try std.fs.path.join(scratch, &.{ path, "old" });
-    const new_path = try std.fs.path.join(scratch, &.{ path, "new" });
-    const result = try process.runResult(scratch, io, &([_][]const u8{
-        executable, "--no-optional-locks", "-C", root, "-c", "diff.suppressBlankEmpty=false", "diff", "--no-index",
-    } ++ diff_options ++ [_][]const u8{ "--", old_path, new_path }), process.maximum_metadata_size);
-    // A difference is Git's successful result for two distinct inputs.
-    if (result.term != .exited or result.term.exited != 1) return error.GitCommandFailed;
-    return allocator.dupe(u8, try patchBody(result.stdout));
+const CapturedDiff = struct {
+    root: []const u8,
+    executable: []const u8,
+    old: []const u8,
+    new: []const u8,
+
+    fn run(self: CapturedDiff, allocator: std.mem.Allocator, io: std.Io, parent: std.Io.Dir) ![]const u8 {
+        var temporary = std.heap.ArenaAllocator.init(allocator);
+        defer temporary.deinit();
+        var random: u128 = undefined;
+        io.random(std.mem.asBytes(&random));
+        const prefix = "rvw-diff-";
+        var name: [prefix.len + 32]u8 = undefined;
+        name[0..prefix.len].* = prefix.*;
+        name[prefix.len..].* = std.fmt.hex(random);
+        try parent.createDir(io, &name, .fromMode(0o700));
+
+        // Keep the error union intact until cleanup has run, even if a write,
+        // process launch, or Git operation failed.
+        const hunks = self.compare(temporary.allocator(), io, parent, &name);
+        {
+            const previous = io.swapCancelProtection(.blocked);
+            defer _ = io.swapCancelProtection(previous);
+            parent.deleteTree(io, &name) catch |err| {
+                std.log.warn("Cannot remove temporary diff directory {s}: {t}", .{ &name, err });
+                return error.DiffCleanupFailed;
+            };
+        }
+        return allocator.dupe(u8, try hunks);
+    }
+
+    fn compare(self: CapturedDiff, scratch: std.mem.Allocator, io: std.Io, parent: std.Io.Dir, name: []const u8) ![]const u8 {
+        var directory = try parent.openDir(io, name, .{ .follow_symlinks = false });
+        defer directory.close(io);
+        const flags: std.Io.Dir.CreateFileOptions = .{ .exclusive = true, .permissions = .fromMode(0o600) };
+        try directory.writeFile(io, .{ .sub_path = "old", .data = self.old, .flags = flags });
+        try directory.writeFile(io, .{ .sub_path = "new", .data = self.new, .flags = flags });
+
+        const path = try directory.realPathFileAlloc(io, ".", scratch);
+        const old_path = try std.fs.path.join(scratch, &.{ path, "old" });
+        const new_path = try std.fs.path.join(scratch, &.{ path, "new" });
+        const result = try process.runResult(scratch, io, &([_][]const u8{
+            self.executable, "--no-optional-locks", "-C", self.root, "-c", "diff.suppressBlankEmpty=false", "diff", "--no-index",
+        } ++ diff_options ++ [_][]const u8{ "--", old_path, new_path }), process.maximum_metadata_size);
+        // A difference is Git's successful result for two distinct inputs.
+        if (result.term != .exited or result.term.exited != 1) return error.GitCommandFailed;
+        return patchBody(result.stdout);
+    }
+};
+
+test "captured diff removes its private directory on success and on failure" {
+    const allocator = std.testing.allocator;
+    const io = std.testing.io;
+    var parent = std.testing.tmpDir(.{ .iterate = true });
+    defer parent.cleanup();
+    const root = try parent.dir.realPathFileAlloc(io, ".", allocator);
+    defer allocator.free(root);
+    var diff: CapturedDiff = .{ .root = root, .executable = "git", .old = "before\n", .new = "after\n" };
+    const hunks = try diff.run(allocator, io, parent.dir);
+    defer allocator.free(hunks);
+    try std.testing.expect(std.mem.indexOf(u8, hunks, "-before\n+after\n") != null);
+    var entries = parent.dir.iterate();
+    try std.testing.expect(try entries.next(io) == null);
+
+    // Simulate cancellation after the first copy is on disk.
+    var canceled_io = io;
+    var vtable = io.vtable.*;
+    vtable.dirCreateFile = struct {
+        fn cancelSecondWrite(userdata: ?*anyopaque, directory: std.Io.Dir, path: []const u8, flags: std.Io.Dir.CreateFileOptions) std.Io.File.OpenError!std.Io.File {
+            if (std.mem.eql(u8, path, "new")) return error.Canceled;
+            return std.testing.io.vtable.dirCreateFile(userdata, directory, path, flags);
+        }
+    }.cancelSecondWrite;
+    canceled_io.vtable = &vtable;
+    try std.testing.expectError(error.Canceled, diff.run(allocator, canceled_io, parent.dir));
+    entries = parent.dir.iterate();
+    try std.testing.expect(try entries.next(io) == null);
+
+    diff.root = "/rvw-missing-directory";
+    try std.testing.expectError(error.GitCommandFailed, diff.run(allocator, io, parent.dir));
+    entries = parent.dir.iterate();
+    try std.testing.expect(try entries.next(io) == null);
+    diff.root = root;
+    diff.executable = "/rvw-missing-git";
+    try std.testing.expectError(error.GitNotFound, diff.run(allocator, io, parent.dir));
+    entries = parent.dir.iterate();
+    try std.testing.expect(try entries.next(io) == null);
+
+    var failing = std.testing.FailingAllocator.init(allocator, .{ .fail_index = 0 });
+    try std.testing.expectError(error.OutOfMemory, diff.run(failing.allocator(), io, parent.dir));
+    entries = parent.dir.iterate();
+    try std.testing.expect(try entries.next(io) == null);
+}
+
+test "captured diff reports a cleanup failure" {
+    const allocator = std.testing.allocator;
+    var parent = std.testing.tmpDir(.{});
+    defer parent.cleanup();
+    const root = try parent.dir.realPathFileAlloc(std.testing.io, ".", allocator);
+    defer allocator.free(root);
+    var io = std.testing.io;
+    var vtable = io.vtable.*;
+    vtable.dirDeleteFile = struct {
+        fn refuseDelete(_: ?*anyopaque, _: std.Io.Dir, _: []const u8) std.Io.Dir.DeleteFileError!void {
+            return error.AccessDenied;
+        }
+    }.refuseDelete;
+    io.vtable = &vtable;
+    const diff: CapturedDiff = .{ .root = root, .executable = "git", .old = "before\n", .new = "after\n" };
+    try std.testing.expectError(error.DiffCleanupFailed, diff.run(allocator, io, parent.dir));
 }
 
 fn patchBody(output: []const u8) ![]const u8 {

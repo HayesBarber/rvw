@@ -277,7 +277,7 @@ fn operationName(request: model.Request) []const u8 {
 
 fn shouldLogRequestFailure(err: anyerror) bool {
     return switch (model.errorCode(err)) {
-        .reload_unavailable, .clipboard_unavailable, .internal_error => true,
+        .reload_unavailable, .clipboard_unavailable, .diff_cleanup_failed, .internal_error => true,
         else => false,
     };
 }
@@ -376,6 +376,7 @@ test "only operational request failures are logged" {
     try std.testing.expect(!shouldLogRequestFailure(error.InvalidComment));
     try std.testing.expect(!shouldLogRequestFailure(error.UnknownFile));
     try std.testing.expect(shouldLogRequestFailure(error.ClipboardWriteFailed));
+    try std.testing.expect(shouldLogRequestFailure(error.DiffCleanupFailed));
     try std.testing.expect(shouldLogRequestFailure(error.OutOfMemory));
 }
 
