@@ -21,22 +21,6 @@ function bindingKeys(bindings, action) {
     .map((binding) => binding.keys)
 }
 
-test('file search defaults defer to existing exact and prefix bindings', () => {
-  const result = resolveConfiguration({ configuration: { keybindings: {
-    leader: '/',
-    normal: {
-      [ApplicationAction.CURSOR_UP]: [['n'], ['<D-f>', 'x']],
-      [ApplicationAction.TREE_EXPAND]: [['N']],
-    },
-  } } })
-  assert.equal(result.diagnostic, null)
-  assert.deepEqual(bindingKeys(result.bindings, ApplicationAction.OPEN_FILE_SEARCH), [])
-  assert.deepEqual(bindingKeys(result.bindings, ApplicationAction.FILE_SEARCH_NEXT), [])
-  assert.deepEqual(bindingKeys(result.bindings, ApplicationAction.FILE_SEARCH_PREVIOUS), [['N']])
-  assert.deepEqual(bindingKeys(result.bindings, ApplicationAction.OPEN_CODEBASE_SEARCH), [['/', '/']])
-  assert.deepEqual(result.keymap[ApplicationAction.OPEN_FILE_SEARCH], [])
-})
-
 test('shared item actions accept new configuration names and reject old names', () => {
   for (const [oldName, action] of [
     ['file.open.next', ApplicationAction.ITEM_NEXT],
@@ -372,6 +356,11 @@ for (const [name, normal, message] of [
     'Duplicate Vim binding for normal: x',
   ],
   [
+    'bindings that duplicate a default',
+    { [ApplicationAction.CURSOR_DOWN]: [['n']] },
+    'Duplicate Vim binding for normal: n',
+  ],
+  [
     'ambiguous prefixes',
     {
       [ApplicationAction.CURSOR_UP]: [['x']],
@@ -455,7 +444,7 @@ test('Vim binding replacement is atomic when a later map is invalid', () => {
 test('visual entry is configurable and visual movement uses the configured keys', () => {
   const result = resolveConfiguration({ configuration: { keybindings: { normal: {
     [ApplicationAction.VISUAL_LINE]: [['s']],
-    [ApplicationAction.CURSOR_DOWN]: [['n']],
+    [ApplicationAction.CURSOR_DOWN]: [['w']],
   } } }, diagnostic: null })
   assert.equal(result.diagnostic, null)
   assert.deepEqual(bindingKeys(result.bindings, ApplicationAction.VISUAL_LINE), [['s']])
@@ -463,7 +452,7 @@ test('visual entry is configurable and visual movement uses the configured keys'
   assert.deepEqual(controller.dispatch({ type: 'key', key: 's' }).command.args.actions, [ApplicationAction.VISUAL_LINE])
   controller.dispatch({ type: 'set_mode', mode: 'visual' })
   assert.equal(controller.dispatch({ type: 'key', key: 'j' }).command, null)
-  assert.deepEqual(controller.dispatch({ type: 'key', key: 'n' }).command.args.actions, [ApplicationAction.CURSOR_DOWN])
+  assert.deepEqual(controller.dispatch({ type: 'key', key: 'w' }).command.args.actions, [ApplicationAction.CURSOR_DOWN])
 })
 
 const visualMotions = [
@@ -479,7 +468,7 @@ for (const configured of [false, true]) {
   test(`motion bindings match in Normal and Visual modes with ${configured ? 'custom' : 'default'} keys`, () => {
     const normal = {
       [ApplicationAction.CURSOR_UP]: [['<leader>', 'u']],
-      [ApplicationAction.CURSOR_DOWN]: [['n']],
+      [ApplicationAction.CURSOR_DOWN]: [['w']],
       [ApplicationAction.CURSOR_PAGE_UP]: [['<PageUp>']],
       [ApplicationAction.CURSOR_PAGE_DOWN]: [['<PageDown>']],
       [ApplicationAction.CURSOR_FIRST]: [['a', 'a']],

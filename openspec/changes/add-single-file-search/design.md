@@ -31,8 +31,6 @@ The Zig review provider stores the text of changed files. It supplies Git hunks 
 
 The global open action works when the file tree has focus. The dispatcher already gives a modal overlay priority. The next and previous actions accept the existing normal-mode count and wrap through the match list. Each action is available through the existing configuration, command line, and keymap reference.
 
-When loading user configuration, add each new default only if the effective bindings allow it. Check expanded leader sequences, duplicate keys on intersecting scopes, and prefix conflicts. Explicit bindings and existing defaults retain priority. An explicit empty binding list still disables that action's defaults. Show the actual bindings in the keymap reference.
-
 ### Keep the bar in the diff pane
 
 Render the bar as a row above the scroll region that contains the file header and code. Let the scroll region fill the space below the bar. Keep the bar outside the renderer and the overlay registry so the file can scroll and receive focus while the bar is open. This avoids the focus trap and exclusive action routing of the codebase search dialog.
@@ -72,4 +70,4 @@ After the renderer lays out the active line, locate its source text using the li
 
 ## Migration Plan
 
-The change uses the current configuration format. User configurations that already use one of the proposed shortcuts keep the existing binding. The new actions remain available by name.
+The change uses the current configuration format. The normal keymap compiler checks the merged bindings for duplicates and ambiguous prefixes.

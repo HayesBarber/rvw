@@ -4,7 +4,6 @@ import {
   DEFAULT_LEADER_KEY,
   compileApplicationKeymap,
   defaultNormalKeymap,
-  mergeConfiguredKeymap,
 } from '../actions/application-actions.js'
 
 export const USER_CONFIGURATION_PATH = '~/.config/rvw/config.json'
@@ -191,7 +190,7 @@ function configuredKeyboardConfiguration(configuration) {
     throw new TypeError('User configuration keybindings.leader must be a concrete non-empty key')
   }
 
-  const normal = keybindings.normal === undefined ? {} : keybindings.normal
+  const { normal = {} } = keybindings
   if (!isObject(normal)) {
     throw new TypeError('User configuration keybindings.normal must be a JSON object')
   }
@@ -201,7 +200,8 @@ function configuredKeyboardConfiguration(configuration) {
     }
   }
 
-  return Object.freeze({ keymap: mergeConfiguredKeymap(normal, leader), leader })
+  const keymap = Object.freeze({ ...defaultNormalKeymap, ...normal })
+  return Object.freeze({ keymap, leader })
 }
 
 function frontendDiagnostic(code, message) {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createVisualSelection } from './visual-selection.js'
 import { createDiffCursorActionAdapter } from './diff-cursor-actions.js'
-import { ApplicationAction, compileApplicationKeymap, defaultApplicationBindings, mergeConfiguredKeymap } from './application-actions.js'
+import { ApplicationAction, compileApplicationKeymap, defaultApplicationBindings, defaultNormalKeymap } from './application-actions.js'
 import { VimController, VimMode } from '../vim/machine.js'
 import { normalizeCommentRange } from '../components/diff-pane/comment-annotations.js'
 
@@ -105,13 +105,13 @@ for (const side of ['additions', 'deletions']) {
       activateCursor: (next) => { cursor = next; range = selection.extend(next); return true },
     })
     const controller = new VimController({ initialMode: VimMode.VISUAL,
-      bindings: compileApplicationKeymap(mergeConfiguredKeymap({
-        [ApplicationAction.CURSOR_DOWN]: [['n']],
+      bindings: compileApplicationKeymap({ ...defaultNormalKeymap,
+        [ApplicationAction.CURSOR_DOWN]: [['w']],
         [ApplicationAction.CURSOR_UP]: [['<leader>', 'u']],
-      }, '\\'), { leader: '\\' }),
+      }, { leader: '\\' }),
     })
     controller.subscribeCommands((command) => adapter[command.args.actions[0]]?.(command.count))
-    for (const key of ['2', 'n']) controller.dispatch({ type: 'key', key })
+    for (const key of ['2', 'w']) controller.dispatch({ type: 'key', key })
     assert.deepEqual(range, { start: 3, end: 20, side, endSide: side })
     for (const key of ['2', '\\', 'u']) controller.dispatch({ type: 'key', key })
     assert.deepEqual(range, { start: 1, end: 3, side, endSide: side })
