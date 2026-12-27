@@ -1,7 +1,7 @@
 const std = @import("std");
 const defaults = @import("../../config/executables.zig").defaults;
 const model = @import("../../app/model.zig");
-const TextSearchProvider = @import("interface.zig").TextSearchProvider;
+const TextSearchProvider = @import("interface.zig").TextSearchProvider(.repository);
 
 const process = @import("process.zig");
 const utf16Offset = @import("highlight.zig").utf16Offset;

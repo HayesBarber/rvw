@@ -9,6 +9,7 @@ const provider_module = @import("../provider/provider.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
+const TextSearchProvider = provider_module.text_search.TextSearchProvider;
 
 pub const Core = struct {
     allocator: Allocator,
@@ -16,9 +17,9 @@ pub const Core = struct {
     review_provider: provider_module.review.ReviewProvider,
     repository_provider: provider_module.repository.RepositoryProvider,
     pull_request_provider: provider_module.pull_request.PullRequestProvider,
-    text_search_ignore_aware_provider: provider_module.text_search.TextSearchProvider,
-    text_search_all_files_provider: provider_module.text_search.TextSearchProvider,
-    file_search_provider: provider_module.text_search.FileSearchProvider,
+    text_search_ignore_aware_provider: TextSearchProvider(.repository),
+    text_search_all_files_provider: TextSearchProvider(.repository),
+    text_search_file_provider: TextSearchProvider(.file),
     comment_provider: provider_module.comment.CommentProvider,
     clipboard: output.Clipboard,
     logger: log.Logger,
@@ -38,9 +39,9 @@ pub const Core = struct {
         review_provider: provider_module.review.ReviewProvider,
         repository_provider: provider_module.repository.RepositoryProvider,
         pull_request_provider: provider_module.pull_request.PullRequestProvider,
-        text_search_ignore_aware_provider: provider_module.text_search.TextSearchProvider,
-        text_search_all_files_provider: provider_module.text_search.TextSearchProvider,
-        file_search_provider: provider_module.text_search.FileSearchProvider,
+        text_search_ignore_aware_provider: TextSearchProvider(.repository),
+        text_search_all_files_provider: TextSearchProvider(.repository),
+        text_search_file_provider: TextSearchProvider(.file),
         comment_provider: provider_module.comment.CommentProvider,
         clipboard: output.Clipboard,
         logger: log.Logger,
@@ -54,7 +55,7 @@ pub const Core = struct {
             .pull_request_provider = pull_request_provider,
             .text_search_ignore_aware_provider = text_search_ignore_aware_provider,
             .text_search_all_files_provider = text_search_all_files_provider,
-            .file_search_provider = file_search_provider,
+            .text_search_file_provider = text_search_file_provider,
             .comment_provider = comment_provider,
             .clipboard = clipboard,
             .logger = logger,
@@ -136,7 +137,8 @@ pub const Core = struct {
                 };
                 break :blk .{ .text_search = try search_provider.search(self.io, self.review_provider.repositoryRoot(), details.query) };
             },
-            .search_file_text => |details| .{ .file_text_search = try self.file_search_provider.search(
+            .search_file_text => |details| .{ .file_text_search = try self.text_search_file_provider.search(
+                self.io,
                 try self.fileSnapshot(details.snapshot_id),
                 details.query,
             ) },
@@ -538,7 +540,7 @@ test "core routes file listings and text search through their providers" {
 
     const RecordingFileSearch = struct {
         calls: usize = 0,
-        fn search(ptr: *anyopaque, content: model.FileContent, query: []const u8) !model.FileSearchResult {
+        fn search(ptr: *anyopaque, _: Io, content: model.FileContent, query: []const u8) !model.FileSearchResult {
             const self: *@This() = @ptrCast(@alignCast(ptr));
             self.calls += 1;
             try std.testing.expectEqualStrings("captured text", content.file.file.contents);
@@ -547,7 +549,7 @@ test "core routes file listings and text search through their providers" {
         }
     };
     var recording: RecordingFileSearch = .{};
-    core.file_search_provider = .{ .context = &recording, .vtable = &.{ .search = RecordingFileSearch.search } };
+    core.text_search_file_provider = .{ .context = &recording, .vtable = &.{ .search = RecordingFileSearch.search } };
     const snapshot = try core.registerFileSnapshot(.{
         .path = "a.txt",
         .status = .unchanged,

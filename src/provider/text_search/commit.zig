@@ -1,7 +1,7 @@
 const std = @import("std");
 const model = @import("../../app/model.zig");
 const process = @import("process.zig");
-const TextSearchProvider = @import("interface.zig").TextSearchProvider;
+const TextSearchProvider = @import("interface.zig").TextSearchProvider(.repository);
 const literal = @import("literal.zig");
 
 pub const CommitSearchProvider = struct {

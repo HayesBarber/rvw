@@ -101,8 +101,8 @@ pub const Session = struct {
         self.clipboard = .{};
         self.file_search = .{ .allocator = allocator };
         const searchers: struct {
-            ignore_aware: provider.text_search.TextSearchProvider,
-            all_files: provider.text_search.TextSearchProvider,
+            ignore_aware: provider.text_search.TextSearchProvider(.repository),
+            all_files: provider.text_search.TextSearchProvider(.repository),
         } = if (self.review.commitSnapshot()) |commit| blk: {
             self.search = .{ .commit = .{
                 .allocator = allocator,

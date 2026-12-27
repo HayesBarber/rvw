@@ -2,16 +2,16 @@ const std = @import("std");
 const model = @import("../../app/model.zig");
 const patch = @import("../diff/git/patch.zig");
 const literal = @import("literal.zig");
-const FileSearchProvider = @import("interface.zig").FileSearchProvider;
+const TextSearchProvider = @import("interface.zig").TextSearchProvider(.file);
 
 pub const LiteralFileSearchProvider = struct {
     allocator: std.mem.Allocator,
 
-    pub fn interface(self: *LiteralFileSearchProvider) FileSearchProvider {
+    pub fn interface(self: *LiteralFileSearchProvider) TextSearchProvider {
         return .{ .context = self, .vtable = &.{ .search = search } };
     }
 
-    fn search(context: *anyopaque, content: model.FileContent, query: []const u8) !model.FileSearchResult {
+    fn search(context: *anyopaque, _: std.Io, content: model.FileContent, query: []const u8) !model.FileSearchResult {
         const self: *const LiteralFileSearchProvider = @ptrCast(@alignCast(context));
         var arena = std.heap.ArenaAllocator.init(self.allocator);
         errdefer arena.deinit();
@@ -90,7 +90,7 @@ const Results = struct {
 
 test "single-file search uses case-sensitive literal UTF-16 spans" {
     var provider: LiteralFileSearchProvider = .{ .allocator = std.testing.allocator };
-    const result = try provider.interface().search(.{ .file = .{ .file = .{
+    const result = try provider.interface().search(std.testing.io, .{ .file = .{ .file = .{
         .name = "text",
         .contents = "😀Alpha Alpha alpha\r\nnext Alpha",
     } } }, "Alpha");
@@ -110,7 +110,7 @@ test "single-file search orders split rows and includes collapsed text once" {
         .patchHunks = "@@ -3,2 +3,3 @@\n-find old 1\n-find old 2\n+find new 1\n+find new 2\n+find new 3\n",
     } };
     var provider: LiteralFileSearchProvider = .{ .allocator = std.testing.allocator };
-    const result = try provider.interface().search(content, "find");
+    const result = try provider.interface().search(std.testing.io, content, "find");
     defer result.deinit();
     try std.testing.expectEqual(@as(usize, 7), result.count);
     const expected_lines = [_]usize{ 1, 3, 3, 4, 4, 5, 6 };
@@ -127,7 +127,7 @@ test "single-file search handles one-sided files and zero-count hunk boundaries"
         .newFile = null,
     } };
     var provider: LiteralFileSearchProvider = .{ .allocator = std.testing.allocator };
-    const removed = try provider.interface().search(deleted, "same");
+    const removed = try provider.interface().search(std.testing.io, deleted, "same");
     defer removed.deinit();
     try std.testing.expectEqual(@as(usize, 2), removed.count);
     try std.testing.expectEqual(model.TextSearchSide.old, removed.matches[0].side);
@@ -137,7 +137,7 @@ test "single-file search handles one-sided files and zero-count hunk boundaries"
         .newFile = .{ .name = "file", .contents = "same new\nsame\nsame\n" },
         .patchHunks = "@@ -0,0 +1 @@\n+same new\n@@ -2 +2,0 @@\n-old\n",
     } };
-    const result = try provider.interface().search(edited, "same");
+    const result = try provider.interface().search(std.testing.io, edited, "same");
     defer result.deinit();
     try std.testing.expectEqual(@as(usize, 3), result.count);
     for (result.matches, 1..) |match, line| {
