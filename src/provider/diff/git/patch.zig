@@ -13,34 +13,67 @@ fn temporaryRoot() []const u8 {
 
 /// Check only the immediate children of the temporary directory. Another
 /// review can be in the middle of a comparison when this process starts.
-pub fn reportLeftovers(io: std.Io, logger: log.Logger) void {
+pub fn cleanLeftovers(io: std.Io, logger: log.Logger) void {
     var parent = std.Io.Dir.openDirAbsolute(io, temporaryRoot(), .{ .iterate = true }) catch return;
     defer parent.close(io);
-    const name = (findLeftover(io, parent) catch return) orelse return;
-    var buffer: [128]u8 = undefined;
-    const message = std.fmt.bufPrint(&buffer, "A previous review may have left temporary diff files in {s}", .{&name}) catch unreachable;
-    logger.log(io, .{ .level = .err, .source = .backend, .message = message });
+    cleanDirectories(io, parent, logger) catch return;
 }
 
-fn findLeftover(io: std.Io, parent: std.Io.Dir) !?TemporaryName {
+fn cleanDirectories(io: std.Io, parent: std.Io.Dir, logger: log.Logger) !void {
     var entries = parent.iterate();
     while (try entries.next(io)) |entry| {
         if (entry.kind != .directory or entry.name.len != @sizeOf(TemporaryName)) continue;
         if (!std.mem.startsWith(u8, entry.name, temporary_prefix)) continue;
         if (std.mem.findNone(u8, entry.name[temporary_prefix.len..], "0123456789abcdef") != null) continue;
-        if (isIdleDirectory(io, parent, entry.name)) return entry.name[0..@sizeOf(TemporaryName)].*;
+        cleanDirectory(io, parent, entry.name) catch |err| {
+            var buffer: [160]u8 = undefined;
+            const message = std.fmt.bufPrint(&buffer, "Cannot remove temporary diff {s}: {t}", .{ entry.name, err }) catch continue;
+            logger.log(io, .{ .level = .err, .source = .backend, .message = message });
+        };
     }
-    return null;
 }
 
-fn isIdleDirectory(io: std.Io, parent: std.Io.Dir, name: []const u8) bool {
-    var directory = parent.openDir(io, name, .{ .follow_symlinks = false, .iterate = true }) catch return false;
+fn ownedByCurrentUser(directory: std.Io.Dir) bool {
+    switch (@import("builtin").os.tag) {
+        .linux => {
+            const linux = std.os.linux;
+            var stat = std.mem.zeroes(linux.Statx);
+            return linux.errno(linux.statx(directory.handle, "", linux.AT.EMPTY_PATH, .{ .UID = true }, &stat)) == .SUCCESS and
+                stat.mask.UID and stat.uid == std.c.geteuid();
+        },
+        .macos => {
+            var stat: std.c.Stat = undefined;
+            return std.c.fstat(directory.handle, &stat) == 0 and stat.uid == std.c.geteuid();
+        },
+        else => return false,
+    }
+}
+
+fn cleanDirectory(io: std.Io, parent: std.Io.Dir, name: []const u8) !void {
+    var directory = parent.openDir(io, name, .{ .follow_symlinks = false, .iterate = true }) catch return;
     defer directory.close(io);
-    const stat = directory.stat(io) catch return false;
-    if (stat.kind != .directory or stat.permissions.toMode() & 0o777 != 0o700) return false;
-    const lock = directory.openFile(io, ".", .{ .lock = .exclusive, .lock_nonblocking = true }) catch return false;
+    const stat = try directory.stat(io);
+    if (stat.permissions.toMode() & 0o777 != 0o700 or !ownedByCurrentUser(directory)) return;
+    const lock = directory.openFile(io, ".", .{ .lock = .exclusive, .lock_nonblocking = true }) catch return;
     defer lock.close(io);
-    return true;
+
+    // A new comparison can still be waiting for its shared lock in an empty directory.
+    var copies: [2][]const u8 = undefined;
+    var count: usize = 0;
+    var entries = directory.iterate();
+    while (try entries.next(io)) |entry| {
+        if (entry.kind != .file or count == copies.len) return;
+        const copy: []const u8 = if (std.mem.eql(u8, entry.name, "old")) "old" else if (std.mem.eql(u8, entry.name, "new")) "new" else return;
+        const file = try directory.statFile(io, copy, .{ .follow_symlinks = false });
+        if (file.kind != .file or file.nlink != 1 or file.permissions.toMode() & 0o777 != 0o600) return;
+        copies[count] = copy;
+        count += 1;
+    }
+    if (count == 0) return;
+    const current = try parent.statFile(io, name, .{ .follow_symlinks = false });
+    if (current.kind != .directory or current.inode != stat.inode) return;
+    for (copies[0..count]) |copy| try directory.deleteFile(io, copy);
+    try parent.deleteDir(io, name);
 }
 
 const diff_options = [_][]const u8{
@@ -135,7 +168,7 @@ const CapturedDiff = struct {
     }
 };
 
-test "startup identifies idle temporary diffs and leaves other entries alone" {
+test "startup removes idle temporary diffs and leaves other entries alone" {
     const io = std.testing.io;
     var parent = std.testing.tmpDir(.{ .iterate = true });
     defer parent.cleanup();
@@ -145,16 +178,29 @@ test "startup identifies idle temporary diffs and leaves other entries alone" {
     try parent.dir.createDir(io, "unrelated", .fromMode(0o700));
     try parent.dir.symLink(io, "unrelated", temporary_prefix ++ "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", .{ .is_directory = true });
     try parent.dir.writeFile(io, .{ .sub_path = temporary_prefix ++ "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", .data = "file" });
-    try std.testing.expect(try findLeftover(io, parent.dir) == null);
-
-    try parent.dir.createDir(io, name, .fromMode(0o700));
+    const logger = log.stderrLogger(std.testing.allocator);
+    const partial = temporary_prefix ++ "cccccccccccccccccccccccccccccccc";
+    const unexpected = temporary_prefix ++ "dddddddddddddddddddddddddddddddd";
+    for ([_][]const u8{ name, partial, unexpected }) |path| {
+        try parent.dir.createDir(io, path, .fromMode(0o700));
+        var dir = try parent.dir.openDir(io, path, .{});
+        defer dir.close(io);
+        try dir.writeFile(io, .{ .sub_path = "old", .data = "source", .flags = .{ .permissions = .fromMode(0o600) } });
+    }
+    try parent.dir.writeFile(io, .{ .sub_path = name ++ "/new", .data = "changed", .flags = .{ .permissions = .fromMode(0o600) } });
+    try parent.dir.writeFile(io, .{ .sub_path = unexpected ++ "/other", .data = "keep" });
     {
         const active = try parent.dir.openFile(io, name, .{ .lock = .shared });
         defer active.close(io);
-        try std.testing.expect(try findLeftover(io, parent.dir) == null);
+        try cleanDirectories(io, parent.dir, logger);
+        try parent.dir.access(io, name ++ "/old", .{});
+        try std.testing.expectError(error.FileNotFound, parent.dir.access(io, partial, .{}));
     }
-    try std.testing.expectEqualStrings(name, &(try findLeftover(io, parent.dir)).?);
-    try std.testing.expectEqualStrings(name, &(try findLeftover(io, parent.dir)).?);
+    try cleanDirectories(io, parent.dir, logger);
+    try std.testing.expectError(error.FileNotFound, parent.dir.access(io, name, .{}));
+    try parent.dir.access(io, unexpected ++ "/old", .{});
+    try parent.dir.access(io, "rvw-diff-other", .{});
+    try parent.dir.access(io, temporary_prefix ++ "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", .{});
 }
 
 test "captured diff removes its private directory on success and on failure" {

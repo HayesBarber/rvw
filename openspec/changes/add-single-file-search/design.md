@@ -45,7 +45,7 @@ For a two-sided diff with text changes, supply canonical hunk data from Zig. Kee
 
 For working-tree comparisons, write the two captured versions to a private directory in the system temporary directory. Use an absolute `TMPDIR` or fall back to `/tmp`. Remove the directory before returning the Git result, including on failure. Block cancellation during cleanup and report deletion failures. A forced exit can interrupt cleanup.
 
-At startup, check the temporary directory for private directories with the exact Rvw diff name format. Skip symbolic links and active comparisons. Log a possible leftover without deleting it. A review reload does not repeat the check.
+At startup, check the temporary directory for private directories with the exact Rvw diff name format. Skip symbolic links and active comparisons. Hold an exclusive lock while removing abandoned source copies. Skip directories with a different owner, unexpected contents, or no source copies. Remove only the known files and their empty directory. A review reload does not repeat the check.
 
 ### Match and order occurrences in Zig
 

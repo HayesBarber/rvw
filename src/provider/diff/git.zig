@@ -13,7 +13,7 @@ const Allocator = std.mem.Allocator;
 const Io = std.Io;
 
 pub const Comparison = snapshot_module.Comparison;
-pub const reportTemporaryDiffLeftovers = patch.reportLeftovers;
+pub const cleanTemporaryDiffLeftovers = patch.cleanLeftovers;
 
 pub const GitProvider = struct {
     arena: std.heap.ArenaAllocator,
