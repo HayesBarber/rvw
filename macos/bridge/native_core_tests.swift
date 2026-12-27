@@ -464,7 +464,6 @@ private func testNativeFileSearch() throws {
         guard let snapshotID = file["snapshotId"] as? NSNumber else { throw NativeCoreTestError.invalidResponse }
         try "different\n".write(to: fileURL, atomically: true, encoding: .utf8)
         let result = try response(router, ["type": "search_file_text", "snapshotId": snapshotID, "query": "find"])
-        expect(result["count"] as? Int == 2, "search uses the loaded version of the file")
         let matches = result["matches"] as? [[String: Any]]
         let spans = matches?.first?["spans"] as? [[String: Int]]
         expect(spans == [["start": 2, "end": 6], ["start": 7, "end": 11]], "match spans use UTF-16 offsets")

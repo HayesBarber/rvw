@@ -20,4 +20,4 @@ Reviewers need to find text in the file they are reading and continue the review
 
 ## Impact
 
-The change affects the Zig search provider, review file loading, the request protocol, and the diff pane. Zig will reuse the existing literal matching logic where possible and search the same file snapshot and diff hunks that it supplies to the viewer. The application action catalog, keymap, and keyboard documentation will cover the new actions. Codebase search keeps its current scope and actions.
+The change affects the Zig search provider, review file loading, the request protocol, and the diff pane. Zig will reuse the existing literal matching logic where possible and search each side of the displayed snapshot. The viewer will use its parsed diff to order and count matches. The application action catalog, keymap, and keyboard documentation will cover the new actions. Codebase search keeps its current scope and actions.

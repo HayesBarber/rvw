@@ -435,7 +435,7 @@ test "HTTP file search uses the requested snapshot and rejects stale sessions" {
         try Fixture.request(&handler, &ht, first, "before");
         try ht.expectStatusCode(.ok);
         try ht.expectBody(
-            \\{"matches":[{"lineNumber":1,"side":"new","spans":[{"start":0,"end":6},{"start":7,"end":13}]}],"count":2}
+            \\{"matches":[{"lineNumber":1,"side":"new","spans":[{"start":0,"end":6},{"start":7,"end":13}]}]}
         );
     }
     {
@@ -444,7 +444,7 @@ test "HTTP file search uses the requested snapshot and rejects stale sessions" {
         try Fixture.request(&handler, &ht, second, "after");
         try ht.expectStatusCode(.ok);
         try ht.expectBody(
-            \\{"matches":[{"lineNumber":1,"side":"new","spans":[{"start":0,"end":5}]}],"count":1}
+            \\{"matches":[{"lineNumber":1,"side":"new","spans":[{"start":0,"end":5}]}]}
         );
     }
     {
@@ -453,7 +453,7 @@ test "HTTP file search uses the requested snapshot and rejects stale sessions" {
         defer ht.deinit();
         try Fixture.request(&handler, &ht, dense_id, "a");
         try ht.expectStatusCode(.ok);
-        try std.testing.expect(std.mem.endsWith(u8, ht.res.body, "\"start\":524287,\"end\":524288}]}],\"count\":524288}"));
+        try std.testing.expect(std.mem.endsWith(u8, ht.res.body, "\"start\":524287,\"end\":524288}]}]}"));
     }
     const reload = try owner.dispatcher().dispatchScoped(.{ .reload_review = .{} }, 1);
     reload.deinit();

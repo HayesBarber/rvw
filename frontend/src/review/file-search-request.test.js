@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { activeFileMatch, createFileSearchRequest } from './file-search-request.js'
+import { parseDiffFromFile } from '@pierre/diffs'
+import { activeFileMatch, createFileSearchRequest, orderFileMatches } from './file-search-request.js'
 
 const result = {
   matches: [
     { lineNumber: 1, side: 'new', spans: [{ start: 0, end: 3 }] },
     { lineNumber: 4, side: 'old', spans: [{ start: 0, end: 3 }, { start: 4, end: 7 }] },
   ],
-  count: 3,
 }
 
 function fixture() {
@@ -51,7 +51,7 @@ test('empty queries, no matches, and edits still in composition cannot navigate'
   assert.equal(request.getSnapshot().status, 'idle')
   assert.equal(request.move(1), false)
   request.update('missing', 0)
-  await finish('missing', { matches: [], count: 0 })
+  await finish('missing', { matches: [] })
   assert.equal(activeFileMatch(request.getSnapshot()), null)
   assert.equal(request.move(-1), false)
   request.update('', 0)
@@ -65,7 +65,7 @@ test('older queries and replies for a discarded file cannot change the active se
   request.update('new', 0)
   await finish('new')
   const current = request.getSnapshot()
-  await finish('old', { matches: [], count: 0 })
+  await finish('old', { matches: [] })
   assert.equal(request.getSnapshot(), current)
 
   request.update('old file', 0)
@@ -75,4 +75,26 @@ test('older queries and replies for a discarded file cannot change the active se
   await finish('old file')
   assert.equal(request.getSnapshot().count, 0)
   assert.equal(replacement.getSnapshot().query, '')
+})
+
+test('viewer counts context once and interleaves uneven replacement rows', () => {
+  const context = 'same\n'.repeat(12)
+  const diff = parseDiffFromFile(
+    { name: 'old', contents: context + 'old1\nold2\n' + context },
+    { name: 'new', contents: context + 'new1\nnew2\nnew3\n' + context },
+  )
+  const lines = (side, numbers) => numbers.map((lineNumber) => ({ side, lineNumber }))
+  const matches = [...lines('old', [1, 13, 14, 26]), ...lines('new', [1, 13, 14, 15, 27])]
+  assert.deepEqual(orderFileMatches(matches, diff).map(({ side, lineNumber }) => side + lineNumber),
+    ['new1', 'old13', 'new13', 'old14', 'new14', 'new15', 'new27'])
+  assert.deepEqual(orderFileMatches(lines('old', [1, 14, 26]), diff), lines('old', [14]))
+})
+
+test('one-sided diffs preserve every matching source line', () => {
+  const file = { name: 'file', contents: 'one\ntwo\n' }
+  for (const side of ['old', 'new']) {
+    const diff = side === 'old' ? parseDiffFromFile(file, null) : parseDiffFromFile(null, file)
+    const matches = [{ side, lineNumber: 2 }]
+    assert.deepEqual(orderFileMatches(matches, diff), matches)
+  }
 })

@@ -6,22 +6,18 @@ const repository = @import("../../util/repository.zig");
 const snapshot_module = @import("git/snapshot.zig");
 const metadata = @import("git/metadata.zig");
 const file = @import("git/file.zig");
-const file_content = @import("git/content.zig");
-const patch = @import("git/patch.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
 
 pub const Comparison = snapshot_module.Comparison;
-pub const cleanTemporaryDiffLeftovers = patch.cleanLeftovers;
 
 pub const GitProvider = struct {
     arena: std.heap.ArenaAllocator,
     repository_root: []const u8,
-    executable: []const u8,
     target_commit: ?[]const u8,
     overview: model.DiffOverview,
-    file_contents: []model.FileContent,
+    file_contents: []const model.FileContent,
 
     pub fn init(backing_allocator: Allocator, io: Io, path: []const u8, range: ?[]const u8, pr: ?u32, executable: []const u8) !GitProvider {
         return initComparison(backing_allocator, io, path, try snapshot_module.comparisonFromRange(range), pr, executable);
@@ -72,15 +68,12 @@ pub const GitProvider = struct {
             .files = summaries,
         };
 
-        const executable_copy = try allocator.dupe(u8, executable);
-        const content_slice = try file_contents.toOwnedSlice(allocator);
         return .{
             .arena = arena,
             .repository_root = root,
-            .executable = executable_copy,
             .target_commit = snapshot.head,
             .overview = overview,
-            .file_contents = content_slice,
+            .file_contents = try file_contents.toOwnedSlice(allocator),
         };
     }
 
@@ -98,50 +91,18 @@ pub const GitProvider = struct {
         return self.overview;
     }
 
-    fn getFileDiff(context: *anyopaque, io: Io, diff_id: []const u8, path: []const u8) !model.FileDiff {
+    fn getFileDiff(context: *anyopaque, _: Io, diff_id: []const u8, path: []const u8) !model.FileDiff {
         const self: *GitProvider = @ptrCast(@alignCast(context));
         if (!std.mem.eql(u8, diff_id, self.overview.id)) return error.UnknownDiff;
-        for (self.overview.files, self.file_contents) |summary, *content| {
-            if (std.mem.eql(u8, summary.path, path)) {
-                try self.preparePatch(io, content);
-                return .{
-                    .path = summary.path,
-                    .previousPath = summary.previousPath,
-                    .status = summary.status,
-                    .content = content.*,
-                };
-            }
+        for (self.overview.files, self.file_contents) |summary, content| {
+            if (std.mem.eql(u8, summary.path, path)) return .{
+                .path = summary.path,
+                .previousPath = summary.previousPath,
+                .status = summary.status,
+                .content = content,
+            };
         }
         return error.UnknownFile;
-    }
-
-    /// Prepare the patch on first display so opening a review does not run Git
-    /// for every working-tree file. The viewer and search reuse these hunks.
-    fn preparePatch(self: *GitProvider, io: Io, content: *model.FileContent) !void {
-        if (content.* != .diff or content.diff.patchHunks != null) return;
-        const old = content.diff.oldFile orelse return;
-        const new = content.diff.newFile orelse {
-            if (content.diff.deleted_lines.len == 0) {
-                const count = file_content.lineCount(old.contents);
-                if (count != 0) content.diff.deleted_lines = try self.arena.allocator().dupe(model.DeletedLineRange, &.{.{ .start = 1, .count = count }});
-            }
-            return;
-        };
-        const allocator = self.arena.allocator();
-        if (std.mem.eql(u8, old.contents, new.contents)) {
-            // A pure rename has no changed rows. The viewer needs a context
-            // row to reveal a match in the unchanged text.
-            if (new.contents.len != 0) content.diff.patchHunks = try patch.contextHunk(allocator, new.contents);
-            return;
-        }
-        if (self.target_commit != null) return;
-
-        const patch_text = try patch.fromCapturedText(self.arena.child_allocator, io, self.repository_root, self.executable, old.contents, new.contents);
-        defer self.arena.child_allocator.free(patch_text);
-        const hunks = try allocator.dupe(u8, patch_text);
-        errdefer allocator.free(hunks);
-        content.diff.deleted_lines = try patch.deletions(allocator, hunks);
-        content.diff.patchHunks = hunks;
     }
 
     const vtable: diff_provider.DiffProvider.VTable = .{
@@ -165,7 +126,6 @@ test {
     _ = @import("git/snapshot.zig");
     _ = @import("git/metadata.zig");
     _ = @import("git/content.zig");
-    _ = @import("git/patch.zig");
 }
 
 test "Git provider builds a deterministic working-tree review from a temporary repository" {
@@ -214,22 +174,14 @@ test "Git provider builds a deterministic working-tree review from a temporary r
     const deleted = try diffs.getFileDiff(std.testing.io, overview.id, "deleted.txt");
     try std.testing.expectEqualStrings("removed\n", deleted.content.diff.oldFile.?.contents);
     try std.testing.expect(deleted.content.diff.newFile == null);
-    try std.testing.expectEqualSlices(model.DeletedLineRange, &.{.{ .start = 1, .count = 1 }}, deleted.content.diff.deleted_lines);
 
     const modified = try diffs.getFileDiff(std.testing.io, overview.id, "modified.txt");
     try std.testing.expectEqualStrings("before\n", modified.content.diff.oldFile.?.contents);
     try std.testing.expectEqualStrings("after\n", modified.content.diff.newFile.?.contents);
-    try std.testing.expect(std.mem.indexOf(u8, modified.content.diff.patchHunks.?, "\n-before\n+after\n") != null);
-
-    const renamed = try diffs.getFileDiff(std.testing.io, overview.id, "renamed.txt");
-    try std.testing.expectEqualStrings("@@ -1 +1 @@\n rename content\n", renamed.content.diff.patchHunks.?);
-    try std.testing.expectEqual(@as(usize, 0), renamed.content.diff.deleted_lines.len);
-    try std.testing.expectEqualStrings(renamed.content.diff.oldFile.?.contents, renamed.content.diff.newFile.?.contents);
 
     const untracked = try diffs.getFileDiff(std.testing.io, overview.id, "untracked.txt");
     try std.testing.expect(untracked.content.diff.oldFile == null);
     try std.testing.expectEqualStrings("one\ntwo\n", untracked.content.diff.newFile.?.contents);
-    try std.testing.expect(untracked.content.diff.patchHunks == null);
     try std.testing.expectError(
         error.UnknownDiff,
         diffs.getFileDiff(std.testing.io, "stale-diff", "modified.txt"),
@@ -238,27 +190,6 @@ test "Git provider builds a deterministic working-tree review from a temporary r
         error.UnknownFile,
         diffs.getFileDiff(std.testing.io, overview.id, "missing.txt"),
     );
-}
-
-test "working-tree patch uses captured bytes and keeps repeated lines aligned" {
-    const allocator = std.testing.allocator;
-    const io = std.testing.io;
-    var fixture = try @import("../../testing/repository.zig").Repository.init(allocator);
-    defer fixture.deinit();
-    try fixture.write("file.txt", "same\ncontext\nsame\ntail\n");
-    try fixture.commit("base");
-    try fixture.write("file.txt", "same\ncontext\nreplacement\ntail\n");
-
-    var provider = try GitProvider.init(allocator, io, fixture.root, null, null, default_executables.git);
-    defer provider.deinit();
-    const diff_id = (try provider.interface().getDiffOverview(io)).id;
-    try fixture.write("file.txt", "unrelated edit\n");
-    const first = try provider.interface().getFileDiff(io, diff_id, "file.txt");
-    const second = try provider.interface().getFileDiff(io, diff_id, "file.txt");
-    const hunks = first.content.diff.patchHunks.?;
-    try std.testing.expect(std.mem.indexOf(u8, hunks, "\n same\n context\n-same\n+replacement\n tail\n") != null);
-    try std.testing.expectEqualSlices(model.DeletedLineRange, &.{.{ .start = 3, .count = 1 }}, first.content.diff.deleted_lines);
-    try std.testing.expect(hunks.ptr == second.content.diff.patchHunks.?.ptr);
 }
 
 test "Git provider resolves explicit commit ranges independently of the working tree" {

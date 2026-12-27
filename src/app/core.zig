@@ -561,7 +561,7 @@ test "core routes file listings and text search through their providers" {
     try std.testing.expectError(error.InvalidSearchQuery, core.dispatch(.{ .search_file_text = .{ .snapshot_id = id, .query = "a\nb" } }));
     const empty = try core.dispatch(.{ .search_file_text = .{ .snapshot_id = id, .query = "" } });
     defer empty.deinit();
-    try std.testing.expectEqual(@as(usize, 0), empty.file_text_search.count);
+    try std.testing.expectEqual(@as(usize, 0), empty.file_text_search.matches.len);
     try std.testing.expectEqual(@as(usize, 0), recording.calls);
     const response = try core.dispatch(.{ .search_file_text = .{ .snapshot_id = id, .query = "text" } });
     defer response.deinit();

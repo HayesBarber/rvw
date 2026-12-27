@@ -18,7 +18,38 @@ export function activeFileMatch({ groups, index }) {
   return { lineNumber: group.lineNumber, side: group.side, span: group.spans[index - group.firstIndex] }
 }
 
-export function createFileSearchRequest({ search, position, delay = 120 }) {
+// Zig sends base matches first, then target matches, each in source order.
+export function orderFileMatches(matches, diff) {
+  if (!diff || !matches.length) return matches
+  let old = 0
+  let next = matches.findIndex((match) => match.side === 'new')
+  if (next === -1) next = matches.length
+  const baseEnd = next
+  const ordered = []
+  for (const hunk of diff.hunks) {
+    for (const block of hunk.hunkContent) {
+      if (block.type !== 'change') continue
+      // Skip duplicate base context and keep target context, including collapsed gaps.
+      while (old < baseEnd && matches[old].lineNumber <= block.deletionLineIndex) old++
+      while (next < matches.length && matches[next].lineNumber <= block.additionLineIndex) {
+        ordered.push(matches[next++])
+      }
+      // A replacement row can contain matches on both sides. Visit the base first.
+      for (let row = 1; row <= Math.max(block.deletions, block.additions); row++) {
+        if (row <= block.deletions && old < baseEnd && matches[old].lineNumber === block.deletionLineIndex + row) {
+          ordered.push(matches[old++])
+        }
+        if (row <= block.additions && matches[next]?.lineNumber === block.additionLineIndex + row) {
+          ordered.push(matches[next++])
+        }
+      }
+    }
+  }
+  while (next < matches.length) ordered.push(matches[next++])
+  return ordered
+}
+
+export function createFileSearchRequest({ search, position, diff, delay = 120 }) {
   let state = { query: '', status: 'idle', groups: [], count: 0, index: -1, hasMatched: false }
   let generation = 0
   let timer
@@ -39,14 +70,15 @@ export function createFileSearchRequest({ search, position, delay = 120 }) {
     if (!query || editing) return
     timer = setTimeout(async () => {
       try {
-        const { matches, count } = await search(query)
+        const { matches } = await search(query)
         if (request !== generation) return
         let endIndex = 0
-        const groups = matches.map((match) => {
+        const groups = orderFileMatches(matches, diff).map((match) => {
           const firstIndex = endIndex
           endIndex += match.spans.length
           return { ...match, firstIndex, endIndex }
         })
+        const count = endIndex
         const first = lowerBound(groups.length, (i) => position(groups[i]) < anchor)
         const index = (groups[first] ?? groups[0])?.firstIndex ?? -1
         publish({ ...state, status: 'success', groups, count, index, hasMatched: state.hasMatched || count > 0 })

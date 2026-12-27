@@ -11,7 +11,7 @@ The Zig review provider stores the text of changed files. It supplies Git hunks 
 **Goals**
 
 - Use the existing catalog, dispatcher, and diff pane action adapter.
-- Match text in Zig using the same file snapshot and diff hunks as the viewer.
+- Match text in Zig using the displayed snapshot.
 - Reuse literal matching from commit search and use the existing review cursor for line navigation.
 - Keep query input, match navigation, and review focus independent of the bar's visibility.
 
@@ -41,21 +41,17 @@ Give the input an accessible name and announce the match position and count. Use
 
 Return a session-scoped snapshot ID with each readable file response. Let the ID refer to the immutable bytes already owned by the review or file provider. Distinguish successive reads of the same ordinary working-tree path, which can return different bytes. Reuse existing storage without copying file text for each query. Keep the ID valid while the corresponding file response can be shown from the viewer cache. Release snapshot references with the review session.
 
-For a two-sided diff with text changes, supply canonical hunk data from Zig. Keep the existing commit patch path. For a working-tree diff, generate the patch once from the old and new bytes captured by the review. Use the configured Git executable and the existing patch path where possible. Git can compare temporary copies of the captured bytes without reading the live file again. Cover equal text and one-sided changes with explicit empty or whole-side layouts. Use the same patch data to derive base deletion ranges and split-row positions in Zig and to render the diff in the viewer.
+Keep the existing Git hunks for commit comparisons. For working-tree reviews, the viewer parses the captured versions in memory. Search uses the cached diff. It requires no temporary copies or additional Git calls.
 
-For working-tree comparisons, write the two captured versions to a private directory in the system temporary directory. Use an absolute `TMPDIR` or fall back to `/tmp`. Remove the directory before returning the Git result, including on failure. Block cancellation during cleanup and report deletion failures. A forced exit can interrupt cleanup.
-
-At startup, check the temporary directory for private directories with the exact Rvw diff name format. Skip symbolic links and active comparisons. Hold an exclusive lock while removing abandoned source copies. Skip directories with a different owner, unexpected contents, or no source copies. Remove only the known files and their empty directory. A review reload does not repeat the check.
-
-### Match and order occurrences in Zig
+### Match in Zig and order results in the viewer
 
 Add a single-file search operation to the existing session-scoped request protocol. Accept a snapshot ID and query. Resolve the ID in the active session and reject IDs that the session does not own. Run the matcher on the snapshot's source text. A query does not open the live path, run a repository search, or regenerate the patch.
 
 The session supplies all search providers through `TextSearchProvider`. The scope determines the input and result types at compile time. File search takes the loaded snapshot and returns every occurrence. Repository search takes a directory and retains its result limits.
 
-Share the literal span logic and UTF-16 offset conversion with commit search. Use the same patch iterator to identify deleted lines and order matches. Search all target lines and only the base lines in deletion ranges. For a deleted file, use the entire base side. For a plain file, use source order. For a diff, return matches in split-row order, with the base side first on the same row. Order occurrences on a line from left to right.
+Reuse the commit search literal matcher and UTF-16 offset conversion. Zig returns matching lines from each available side in source order. Each group includes the side, line number and spans.
 
-Return ordered groups with side, source line number, and UTF-16 spans. Include the total occurrence count. The viewer already has the line text and path. Keep response data request-owned and verify a dense query at the supported file size so the viewer can navigate every match and report the full count.
+The viewer uses its parsed change blocks to retain removed lines and all target lines. Count unchanged context once on the target side, including collapsed lines. Interleave replacement rows with the base side first. Sum the retained spans for the total. Keep source order for plain files and one-sided diffs. Test dense queries at the supported file size.
 
 ### Keep the search state with the displayed file
 

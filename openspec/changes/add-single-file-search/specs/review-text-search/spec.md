@@ -24,7 +24,7 @@ Rvw SHALL provide a configurable action that opens Find in File for the displaye
 
 ### Requirement: Match text in the displayed file
 
-Rvw SHALL update matches as the query changes. It SHALL find each non-overlapping occurrence of the literal, case-sensitive query within a source line. In a diff, it SHALL search all target lines and all removed lines. It SHALL count text on surviving lines once at the target location.
+Rvw SHALL update matches as the query changes. It SHALL find each non-overlapping occurrence of the literal, case-sensitive query within a source line. Zig SHALL match each available side of the displayed snapshot. The viewer SHALL use its parsed diff to include all target matches and only removed base matches. It SHALL count text on surviving lines once at the target location.
 
 #### Scenario: Find repeated text on one line
 

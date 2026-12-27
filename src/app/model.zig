@@ -469,7 +469,6 @@ pub const FileSearchMatch = struct {
 
 pub const FileSearchResult = struct {
     matches: []const FileSearchMatch = &.{},
-    count: usize = 0,
     arena: ?std.heap.ArenaAllocator = null,
 
     pub fn deinit(self: FileSearchResult) void {
@@ -480,7 +479,7 @@ pub const FileSearchResult = struct {
     }
 
     pub fn jsonStringify(self: FileSearchResult, writer: *std.json.Stringify) !void {
-        try writer.write(.{ .matches = self.matches, .count = self.count });
+        try writer.write(.{ .matches = self.matches });
     }
 };
 

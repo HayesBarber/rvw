@@ -93,9 +93,10 @@ export default function DiffPane({
   const searchAvailable = !loading && !error && snapshotId !== null
   const searchBarOpen = searchAvailable && searchBar?.snapshotId === snapshotId
   const searchRequest = useMemo(() => createFileSearchRequest({
+    diff: fileDiff?.parsedDiff,
     search: (query) => searchFileText(snapshotId, query),
     position: ({ lineNumber, side }) => searchRow(getInstance(), lineNumber, side === 'old' ? 'deletions' : 'additions'),
-  }), [snapshotId, getInstance])
+  }), [snapshotId, getInstance, fileDiff?.parsedDiff])
   const search = useSyncExternalStore(searchRequest.subscribe, searchRequest.getSnapshot, searchRequest.getSnapshot)
   useLayoutEffect(() => {
     setSearchMatch(searchAvailable ? activeFileMatch(search) : null)

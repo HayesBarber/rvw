@@ -24,12 +24,13 @@ function parseReviewedDiff(file, parseDiff) {
 
 function prepareReviewedDiff(file, parseDiff) {
   const parsedDiff = parseReviewedDiff(file, parseDiff)
-  const hasContextOnly = file.content.patchHunks && parsedDiff.hunks.length &&
-    parsedDiff.hunks.every((hunk) => hunk.hunkContent.every((block) => block.type === 'context'))
-  if (!hasContextOnly) return { ...file, parsedDiff }
   const { oldFile, newFile } = file.content
-  const collapsedDiff = parseDiff(oldFile, newFile)
-  return { ...file, parsedDiff: collapsedDiff, searchContextDiff: { ...parsedDiff, type: collapsedDiff.type } }
+  if (!oldFile?.contents || !newFile || parsedDiff.hunks.length) return { ...file, parsedDiff }
+
+  // Pierre needs one context row to expand an otherwise empty rename.
+  const firstLine = oldFile.contents.split('\n', 1)[0]
+  const context = processFile(`--- old\n+++ new\n@@ -1 +1 @@\n ${firstLine}\n`, { oldFile, newFile, throwOnError: true })
+  return { ...file, parsedDiff, searchContextDiff: { ...context, type: parsedDiff.type, name: parsedDiff.name, prevName: parsedDiff.prevName } }
 }
 
 // Match navigation order, nearest first, without wrapping at either end.

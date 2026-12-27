@@ -22,7 +22,7 @@ test('file search sends the snapshot ID and query over both transports', async (
   const previousWindow = globalThis.window
   t.after(() => { globalThis.window = previousWindow })
   const request = { type: 'search_file_text', snapshotId: 42, query: 'find' }
-  const result = { matches: [{ lineNumber: 4, side: 'old', spans: [{ start: 2, end: 6 }] }], count: 1 }
+  const result = { matches: [{ lineNumber: 4, side: 'old', spans: [{ start: 2, end: 6 }] }] }
   globalThis.window = { webkit: { messageHandlers: { native: {
     postMessage: async (body) => { assert.deepEqual(body, request); return result },
   } } } }

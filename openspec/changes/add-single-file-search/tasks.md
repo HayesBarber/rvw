@@ -1,14 +1,14 @@
 # Tasks
 
-## 1. Share file snapshots and hunks
+## 1. Share file snapshots and reuse viewer hunks
 
 - [x] 1.1 Add session-scoped IDs for loaded text snapshots and retain them for cached file views. Test that a second read of an edited working-tree file gets a distinct ID and that review replacement rejects old IDs. Run the backend file, protocol, and session tests. Commit the change with this checkbox checked.
-- [x] 1.2 Supply canonical working-tree hunks from the captured old and new text. Have the viewer consume the backend patch used to derive deletion ranges and preserve the existing commit patch path. Test replacement blocks with repeated text, renames, one-sided changes, and equal text. Run the Zig diff and frontend file-cache tests. Commit the change with this checkbox checked.
+- [x] 1.2 Restore in-memory working-tree diff parsing and preserve commit patches. Use the cached viewer hunks to order matches and count unchanged lines once. Test replacement blocks with repeated text, renames, one-sided changes, and equal text. Run the Zig diff and frontend file-cache tests. Commit the change with this checkbox checked.
 
 ## 2. Search the snapshot in Zig
 
-- [x] 2.1 Extract the literal span matcher and reuse it in commit search and single-file search. Use the shared patch to order matching lines and identify removed lines. Test case sensitivity, UTF-16 offsets, repeated occurrences, collapsed context, replacement rows, renames, and deleted files. Run the Zig search tests, including the existing codebase search tests. Commit the change with this checkbox checked.
-- [x] 2.2 Expose single-file search through the session-scoped request protocol, native bridge, and development HTTP transport. Test that an edit on disk leaves results for an existing snapshot intact and that a new view gets results for its own snapshot. Test stale session IDs and the full count for dense results. Run the Zig protocol and transport tests. Commit the change with this checkbox checked.
+- [x] 2.1 Extract the literal span matcher and reuse it in commit search and single-file search. Return matching lines and spans independently for each available side. Test case sensitivity, UTF-16 offsets, repeated occurrences, collapsed context, replacement rows, renames, and deleted files. Run the Zig search tests, including the existing codebase search tests. Commit the change with this checkbox checked.
+- [x] 2.2 Expose single-file search through the session-scoped request protocol, native bridge, and development HTTP transport. Test that an edit on disk leaves results for an existing snapshot intact and that a new view gets results for its own snapshot. Test stale session IDs and all spans for dense results. Run the Zig protocol and transport tests. Commit the change with this checkbox checked.
 
 ## 3. Connect actions and the search bar
 
