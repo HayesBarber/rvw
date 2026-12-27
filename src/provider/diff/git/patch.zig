@@ -1,6 +1,47 @@
 const std = @import("std");
 const model = @import("../../../app/model.zig");
 const process = @import("../../../util/git_process.zig");
+const log = @import("../../../log/log.zig");
+
+const temporary_prefix = "rvw-diff-";
+const TemporaryName = [temporary_prefix.len + 32]u8;
+
+fn temporaryRoot() []const u8 {
+    const configured = std.mem.span(std.c.getenv("TMPDIR") orelse "/tmp");
+    return if (std.fs.path.isAbsolute(configured)) configured else "/tmp";
+}
+
+/// Check only the immediate children of the temporary directory. Another
+/// review can be in the middle of a comparison when this process starts.
+pub fn reportLeftovers(io: std.Io, logger: log.Logger) void {
+    var parent = std.Io.Dir.openDirAbsolute(io, temporaryRoot(), .{ .iterate = true }) catch return;
+    defer parent.close(io);
+    const name = (findLeftover(io, parent) catch return) orelse return;
+    var buffer: [128]u8 = undefined;
+    const message = std.fmt.bufPrint(&buffer, "A previous review may have left temporary diff files in {s}", .{&name}) catch unreachable;
+    logger.log(io, .{ .level = .err, .source = .backend, .message = message });
+}
+
+fn findLeftover(io: std.Io, parent: std.Io.Dir) !?TemporaryName {
+    var entries = parent.iterate();
+    while (try entries.next(io)) |entry| {
+        if (entry.kind != .directory or entry.name.len != @sizeOf(TemporaryName)) continue;
+        if (!std.mem.startsWith(u8, entry.name, temporary_prefix)) continue;
+        if (std.mem.findNone(u8, entry.name[temporary_prefix.len..], "0123456789abcdef") != null) continue;
+        if (isIdleDirectory(io, parent, entry.name)) return entry.name[0..@sizeOf(TemporaryName)].*;
+    }
+    return null;
+}
+
+fn isIdleDirectory(io: std.Io, parent: std.Io.Dir, name: []const u8) bool {
+    var directory = parent.openDir(io, name, .{ .follow_symlinks = false, .iterate = true }) catch return false;
+    defer directory.close(io);
+    const stat = directory.stat(io) catch return false;
+    if (stat.kind != .directory or stat.permissions.toMode() & 0o777 != 0o700) return false;
+    const lock = directory.openFile(io, ".", .{ .lock = .exclusive, .lock_nonblocking = true }) catch return false;
+    defer lock.close(io);
+    return true;
+}
 
 const diff_options = [_][]const u8{
     "--no-ext-diff", "--no-textconv",            "--no-color",               "--text",                       "--word-diff=none",
@@ -32,9 +73,7 @@ pub fn fromCapturedText(
     old: []const u8,
     new: []const u8,
 ) ![]const u8 {
-    const configured = std.mem.span(std.c.getenv("TMPDIR") orelse "/tmp");
-    const temporary_root = if (std.fs.path.isAbsolute(configured)) configured else "/tmp";
-    var parent = try std.Io.Dir.openDirAbsolute(io, temporary_root, .{});
+    var parent = try std.Io.Dir.openDirAbsolute(io, temporaryRoot(), .{});
     defer parent.close(io);
     const diff: CapturedDiff = .{ .root = root, .executable = executable, .old = old, .new = new };
     return diff.run(allocator, io, parent);
@@ -51,10 +90,9 @@ const CapturedDiff = struct {
         defer temporary.deinit();
         var random: u128 = undefined;
         io.random(std.mem.asBytes(&random));
-        const prefix = "rvw-diff-";
-        var name: [prefix.len + 32]u8 = undefined;
-        name[0..prefix.len].* = prefix.*;
-        name[prefix.len..].* = std.fmt.hex(random);
+        var name: TemporaryName = undefined;
+        name[0..temporary_prefix.len].* = temporary_prefix.*;
+        name[temporary_prefix.len..].* = std.fmt.hex(random);
         try parent.createDir(io, &name, .fromMode(0o700));
 
         // Keep the error union intact until cleanup has run, even if a write,
@@ -74,6 +112,13 @@ const CapturedDiff = struct {
     fn compare(self: CapturedDiff, scratch: std.mem.Allocator, io: std.Io, parent: std.Io.Dir, name: []const u8) ![]const u8 {
         var directory = try parent.openDir(io, name, .{ .follow_symlinks = false });
         defer directory.close(io);
+        // The startup check skips directories on filesystems without locks.
+        // Git can still compare the private copies on those filesystems.
+        const lock = directory.openFile(io, ".", .{ .lock = .shared }) catch |err| switch (err) {
+            error.FileLocksUnsupported => null,
+            else => return err,
+        };
+        defer if (lock) |guard| guard.close(io);
         const flags: std.Io.Dir.CreateFileOptions = .{ .exclusive = true, .permissions = .fromMode(0o600) };
         try directory.writeFile(io, .{ .sub_path = "old", .data = self.old, .flags = flags });
         try directory.writeFile(io, .{ .sub_path = "new", .data = self.new, .flags = flags });
@@ -90,6 +135,28 @@ const CapturedDiff = struct {
     }
 };
 
+test "startup identifies idle temporary diffs and leaves other entries alone" {
+    const io = std.testing.io;
+    var parent = std.testing.tmpDir(.{ .iterate = true });
+    defer parent.cleanup();
+    const name = temporary_prefix ++ "0123456789abcdef0123456789abcdef";
+    try parent.dir.createDir(io, "rvw-diff-other", .fromMode(0o700));
+    try parent.dir.createDir(io, temporary_prefix ++ "0123456789abcdef0123456789abcdez", .fromMode(0o700));
+    try parent.dir.createDir(io, "unrelated", .fromMode(0o700));
+    try parent.dir.symLink(io, "unrelated", temporary_prefix ++ "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", .{ .is_directory = true });
+    try parent.dir.writeFile(io, .{ .sub_path = temporary_prefix ++ "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", .data = "file" });
+    try std.testing.expect(try findLeftover(io, parent.dir) == null);
+
+    try parent.dir.createDir(io, name, .fromMode(0o700));
+    {
+        const active = try parent.dir.openFile(io, name, .{ .lock = .shared });
+        defer active.close(io);
+        try std.testing.expect(try findLeftover(io, parent.dir) == null);
+    }
+    try std.testing.expectEqualStrings(name, &(try findLeftover(io, parent.dir)).?);
+    try std.testing.expectEqualStrings(name, &(try findLeftover(io, parent.dir)).?);
+}
+
 test "captured diff removes its private directory on success and on failure" {
     const allocator = std.testing.allocator;
     const io = std.testing.io;
@@ -102,6 +169,21 @@ test "captured diff removes its private directory on success and on failure" {
     defer allocator.free(hunks);
     try std.testing.expect(std.mem.indexOf(u8, hunks, "-before\n+after\n") != null);
     var entries = parent.dir.iterate();
+    try std.testing.expect(try entries.next(io) == null);
+
+    var unlocked_io = io;
+    var unlocked_vtable = io.vtable.*;
+    unlocked_vtable.dirOpenFile = struct {
+        fn unsupported(userdata: ?*anyopaque, directory: std.Io.Dir, path: []const u8, options: std.Io.Dir.OpenFileOptions) std.Io.File.OpenError!std.Io.File {
+            if (options.lock != .none) return error.FileLocksUnsupported;
+            return std.testing.io.vtable.dirOpenFile(userdata, directory, path, options);
+        }
+    }.unsupported;
+    unlocked_io.vtable = &unlocked_vtable;
+    const unlocked = try diff.run(allocator, unlocked_io, parent.dir);
+    defer allocator.free(unlocked);
+    try std.testing.expectEqualStrings(hunks, unlocked);
+    entries = parent.dir.iterate();
     try std.testing.expect(try entries.next(io) == null);
 
     // Simulate cancellation after the first copy is on disk.

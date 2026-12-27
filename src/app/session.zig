@@ -39,6 +39,7 @@ pub const Session = struct {
     core: core_module.Core,
 
     pub fn create(allocator: std.mem.Allocator, io: std.Io, options: Options) !*Session {
+        provider.diff.git.reportTemporaryDiffLeftovers(io, options.logger);
         return createWithRootPolicy(allocator, io, options, .discover);
     }
 
