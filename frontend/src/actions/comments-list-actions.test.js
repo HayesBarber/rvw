@@ -283,7 +283,7 @@ test('selection scrolling reveals clipped comments without moving a visible item
 test('default and custom cursor bindings dispatch only to comments handlers', () => {
   const custom = {
     [ApplicationAction.CURSOR_UP]: [['p']],
-    [ApplicationAction.CURSOR_DOWN]: [['n']],
+    [ApplicationAction.CURSOR_DOWN]: [['w']],
     [ApplicationAction.CURSOR_FIRST]: [['H']],
     [ApplicationAction.CURSOR_LAST]: [['L']],
     [ApplicationAction.CURSOR_PAGE_UP]: [['U']],

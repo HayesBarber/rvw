@@ -201,6 +201,26 @@
     "description": "Codebase text search including ignored files."
   },
   {
+    "name": "OPEN_FILE_SEARCH",
+    "id": "file_search.open",
+    "group": "file",
+    "description": "Find text in the open file."
+  },
+  {
+    "name": "FILE_SEARCH_NEXT",
+    "id": "file_search.next",
+    "scope": "diff_pane",
+    "group": "navigation",
+    "description": "Go to the next match in the open file."
+  },
+  {
+    "name": "FILE_SEARCH_PREVIOUS",
+    "id": "file_search.previous",
+    "scope": "diff_pane",
+    "group": "navigation",
+    "description": "Go to the previous match in the open file."
+  },
+  {
     "name": "DIFF_EXPAND_TOGGLE",
     "id": "diff.expand.toggle",
     "scope": "diff_pane",

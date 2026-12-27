@@ -23,6 +23,7 @@ import {
 } from '../../actions/comment-actions.js'
 import { normalizeCommentRange } from './comment-annotations.js'
 import { createInitialFilePosition, lineNavigationCursor } from './initial-file-position.js'
+import { createFileSearchHighlight } from './file-search-highlight.js'
 
 export default function useDiffCursor({
   comments,
@@ -46,6 +47,10 @@ export default function useDiffCursor({
   const cursorVisibleRef = useRef(isCursorVisible)
   const relativeLineNumbersRef = useRef(relativeLineNumbers)
   const [initialPosition] = useState(createInitialFilePosition)
+  const [searchPosition] = useState(createInitialFilePosition)
+  const [searchHighlight] = useState(createFileSearchHighlight)
+  const searchMatchRef = useRef(null)
+  const revealMatchRef = useRef(false)
 
   const updateActiveCommentId = useCallback((commentId) => {
     activeCommentIdRef.current = commentId
@@ -141,10 +146,41 @@ export default function useDiffCursor({
     }
   }, [activateCursor, centerCursor])
 
+  const paintSearchMatch = useCallback(() => {
+    const painted = searchHighlight.paint(
+      renderedFileRef.current,
+      searchMatchRef.current,
+      renderInstanceRef.current?.type === 'file-diff',
+      revealMatchRef.current,
+    )
+    if (painted) revealMatchRef.current = false
+  }, [searchHighlight])
+
+  const navigateToMatch = useCallback((target) => {
+    revealMatchRef.current = true
+    const settle = navigateToLine(target)
+    paintSearchMatch()
+    return () => {
+      settle()
+      paintSearchMatch()
+    }
+  }, [navigateToLine, paintSearchMatch])
+
+  const setSearchMatch = useCallback((target) => {
+    searchMatchRef.current = target
+    revealMatchRef.current = false
+    const instance = renderInstanceRef.current
+    if (target && instance) searchPosition.rendered(renderedFileRef.current, instance, target, navigateToMatch)
+    else if (instance) searchPosition.unmounted(instance)
+    paintSearchMatch()
+  }, [navigateToMatch, paintSearchMatch, searchPosition])
+
   const handlePostRender = useCallback((node, instance, phase) => {
     if (phase === 'unmount') {
       initialPosition.unmounted(instance)
+      searchPosition.unmounted(instance)
       if (renderInstanceRef.current !== instance) return
+      searchHighlight.clear()
       gutterObserverRef.current?.disconnect()
       gutterObserverRef.current = null
       finishScrollGuard()
@@ -205,7 +241,13 @@ export default function useDiffCursor({
     )
     layoutAnchorRef.current = null
     finishScrollGuard()
-  }, [fileDiff?.path, finishScrollGuard, initialPosition, lineNavigation, navigateToLine])
+    const match = searchMatchRef.current
+    if (match) searchPosition.rendered(node, instance, match, navigateToMatch)
+    paintSearchMatch()
+  }, [
+    fileDiff?.path, finishScrollGuard, initialPosition, lineNavigation, navigateToLine,
+    navigateToMatch, paintSearchMatch, searchHighlight, searchPosition,
+  ])
 
   useLayoutEffect(() => {
     const node = renderedFileRef.current
@@ -296,6 +338,7 @@ export default function useDiffCursor({
     guardNextAnnotationRender,
     handlePostRender,
     setActiveCommentId,
+    setSearchMatch,
   }), [
     activeCommentId,
     activateCursor,
@@ -310,5 +353,6 @@ export default function useDiffCursor({
     guardNextAnnotationRender,
     handlePostRender,
     setActiveCommentId,
+    setSearchMatch,
   ])
 }

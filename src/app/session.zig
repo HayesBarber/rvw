@@ -28,6 +28,7 @@ pub const Session = struct {
     pull_requests: provider.pull_request.github_cli.GitHubCliProvider,
     comments: provider.comment.memory.MemoryProvider,
     clipboard: output.SystemClipboard,
+    file_search: provider.text_search.file.LiteralFileSearchProvider,
     search: union(enum) {
         commit: provider.text_search.commit.CommitSearchProvider,
         worktree: struct {
@@ -98,9 +99,10 @@ pub const Session = struct {
         self.pull_requests = .{ .allocator = allocator, .executable = executables.gh, .git_executable = executables.git };
         self.comments = .init(allocator);
         self.clipboard = .{};
+        self.file_search = .{ .allocator = allocator };
         const searchers: struct {
-            ignore_aware: provider.text_search.TextSearchProvider,
-            all_files: provider.text_search.TextSearchProvider,
+            ignore_aware: provider.text_search.TextSearchProvider(.repository),
+            all_files: provider.text_search.TextSearchProvider(.repository),
         } = if (self.review.commitSnapshot()) |commit| blk: {
             self.search = .{ .commit = .{
                 .allocator = allocator,
@@ -129,6 +131,7 @@ pub const Session = struct {
             self.pull_requests.interface(),
             searchers.ignore_aware,
             searchers.all_files,
+            self.file_search.interface(),
             self.comments.interface(),
             self.clipboard.interface(),
             options.logger,

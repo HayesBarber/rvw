@@ -118,6 +118,12 @@ pub fn decodeRequestValue(allocator: Allocator, value: std.json.Value) DecodeErr
         const mode = std.meta.stringToEnum(model.TextSearchMode, mode_value) orelse return error.MalformedRequest;
         return .{ .search_text = .{ .query = query, .mode = mode } };
     }
+    if (std.mem.eql(u8, operation, "search_file_text")) {
+        const query = jsonString(object.get("query")) orelse return error.MalformedRequest;
+        const id = object.get("snapshotId") orelse return error.MalformedRequest;
+        if (id != .integer or id.integer <= 0 or id.integer > model.maximum_snapshot_id) return error.MalformedRequest;
+        return .{ .search_file_text = .{ .query = query, .snapshot_id = @intCast(id.integer) } };
+    }
     if (std.mem.eql(u8, operation, "get_file")) {
         const path = jsonString(object.get("path")) orelse return error.MalformedRequest;
         if (path.len == 0) return error.MalformedRequest;

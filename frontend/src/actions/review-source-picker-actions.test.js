@@ -12,7 +12,7 @@ const picker = ApplicationAction.OPEN_REVIEW_SOURCE_PICKER
 test('default and configured item navigation bindings change picker modes', () => {
   for (const [normal, nextKeys, previousKeys] of [
     [{}, [']', 'b'], ['[', 'b']],
-    [{ [ApplicationAction.ITEM_NEXT]: [['n']], [ApplicationAction.ITEM_PREVIOUS]: [['p']] }, ['n'], ['p']],
+    [{ [ApplicationAction.ITEM_NEXT]: [['w']], [ApplicationAction.ITEM_PREVIOUS]: [['p']] }, ['w'], ['p']],
     [{ [ApplicationAction.ITEM_NEXT]: [['<leader>', 'j']], [ApplicationAction.ITEM_PREVIOUS]: [['<leader>', 'k']] }, ['<Space>', 'j'], ['<Space>', 'k']],
   ]) {
     let mode = 'commits'

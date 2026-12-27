@@ -106,12 +106,12 @@ for (const side of ['additions', 'deletions']) {
     })
     const controller = new VimController({ initialMode: VimMode.VISUAL,
       bindings: compileApplicationKeymap({ ...defaultNormalKeymap,
-        [ApplicationAction.CURSOR_DOWN]: [['n']],
+        [ApplicationAction.CURSOR_DOWN]: [['w']],
         [ApplicationAction.CURSOR_UP]: [['<leader>', 'u']],
       }, { leader: '\\' }),
     })
     controller.subscribeCommands((command) => adapter[command.args.actions[0]]?.(command.count))
-    for (const key of ['2', 'n']) controller.dispatch({ type: 'key', key })
+    for (const key of ['2', 'w']) controller.dispatch({ type: 'key', key })
     assert.deepEqual(range, { start: 3, end: 20, side, endSide: side })
     for (const key of ['2', '\\', 'u']) controller.dispatch({ type: 'key', key })
     assert.deepEqual(range, { start: 1, end: 3, side, endSide: side })

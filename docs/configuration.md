@@ -38,6 +38,9 @@ Rvw uses a Vim-style keymap for navigation and actions.
 | `file_finder.open.all` | `<leader> F` | Also find local ignored files in a working tree review. In a commit-based review, find the same paths as the default file finder. |
 | `codebase_search.open` | `<leader> /` | Search working tree text with ignore rules applied. In a commit-based review, search the target commit and the lines removed by the comparison. |
 | `codebase_search.open.all` | `<leader> ?` | Also search local ignored files in a working tree review. In a commit-based review, use the same search as the default action. |
+| `file_search.open` | `/`, `<D-f>` | Open Find in File. |
+| `file_search.next` | `n` | Go to the next match. |
+| `file_search.previous` | `N` | Go to the previous match. |
 | `diff.expand.toggle` | `<leader> e` | Expand all unchanged regions in the active diff; repeat to restore collapsed context. |
 | `diff.relative_line_numbers.toggle` | `<leader> n` | Toggle relative line numbers in the active diff or full-file text view. |
 | `diff.wrap.toggle` | `<leader> w` | Toggle text wrapping in the active diff or full-file text view. |

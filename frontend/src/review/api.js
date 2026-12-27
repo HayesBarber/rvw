@@ -37,6 +37,7 @@ import { reviewTransport } from './transport.js'
  * @property {string} path
  * @property {string | null} previousPath
  * @property {FileStatus} status
+ * @property {number | null} snapshotId
  * @property {{ kind: 'diff', oldFile: FileContents | null, newFile: FileContents | null, patchHunks?: string } | { kind: 'file', file: FileContents } | { kind: 'unavailable', reason: 'binary' | 'invalid-utf8' | 'too-large' | 'symlink' | 'submodule' }} content
  */
 
@@ -323,6 +324,16 @@ export function sendLogEvent(event) {
 export async function searchText(query, mode) {
   const request = { type: 'search_text', query, mode }
   return requestJson('/api/search/text', request, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+  })
+}
+
+/** Find literal occurrences in a file snapshot from the current review. */
+export async function searchFileText(snapshotId, query) {
+  const request = { type: 'search_file_text', snapshotId, query }
+  return requestJson('/api/search/file', request, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(request),

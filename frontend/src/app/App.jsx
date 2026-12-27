@@ -320,6 +320,7 @@ export default function App({ onRetryStartup, openPickerOnLaunch = false } = {})
             onDeleteComment={handleDeleteComment}
             onCopyFilePath={diffPathCopyRequest.copy}
             onFocusFileTree={focusFileTree}
+            onFocusDiffPane={focusDiffPane}
             onToggleRelativeLineNumbers={toggleRelativeLineNumbers}
             onToggleWrapLines={toggleWrapLines}
             relativeLineNumbers={workspace.relativeLineNumbers}

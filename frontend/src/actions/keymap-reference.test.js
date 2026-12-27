@@ -113,14 +113,14 @@ test('default reference motions scroll with Vim counts and arrow keys', () => {
 
 test('custom reference motions replace defaults and support counts and multi-key sequences', () => {
   const { controller, scrolls } = referenceController({
-    [ApplicationAction.CURSOR_DOWN]: [['n'], ['<leader>', 'd']],
+    [ApplicationAction.CURSOR_DOWN]: [['w'], ['<leader>', 'd']],
     [ApplicationAction.CURSOR_UP]: [['z', 'u']],
   }, ',')
   for (const key of ['j', 'k', '<Down>', '<Up>']) {
     assert.equal(controller.dispatch({ type: 'key', key }).handled, false)
   }
   assert.deepEqual(scrolls, [])
-  for (const key of ['n', '3', ',', 'd', '2', 'z', 'u']) {
+  for (const key of ['w', '3', ',', 'd', '2', 'z', 'u']) {
     assert.equal(controller.dispatch({ type: 'key', key }).handled, true)
   }
   assert.deepEqual(scrolls, [56, 168, -112])
@@ -138,7 +138,7 @@ test('disabled reference motions do not scroll', () => {
 })
 
 test('reference capture leaves search input and header controls native', () => {
-  const { controller, scrolls } = referenceController({ [ApplicationAction.CURSOR_DOWN]: [['n']] })
+  const { controller, scrolls } = referenceController({ [ApplicationAction.CURSOR_DOWN]: [['w']] })
   let listener
   const document = {
     addEventListener: (_type, callback) => { listener = callback },
@@ -149,7 +149,7 @@ test('reference capture leaves search input and header controls native', () => {
   const controls = { tagName: 'DIV', hasAttribute: (name) => name === 'data-vim-ignore', parentElement: dialog }
   const input = { tagName: 'INPUT', parentElement: dialog }
   const button = { tagName: 'BUTTON', parentElement: controls }
-  for (const [target, key] of [[input, 'n'], [input, 'j'], [input, '/'], [button, 'Enter'], [button, ' ']]) {
+  for (const [target, key] of [[input, 'w'], [input, 'j'], [input, '/'], [button, 'Enter'], [button, ' ']]) {
     listener({
       target, key, defaultPrevented: false, isComposing: false, repeat: false,
       preventDefault: () => assert.fail('Search and controls must remain native'),
@@ -159,7 +159,7 @@ test('reference capture leaves search input and header controls native', () => {
   assert.deepEqual(scrolls, [])
   let prevented = false
   listener({
-    target: dialog, key: 'n', defaultPrevented: false, isComposing: false, repeat: false,
+    target: dialog, key: 'w', defaultPrevented: false, isComposing: false, repeat: false,
     preventDefault: () => { prevented = true }, stopPropagation: () => {},
   })
   assert.equal(prevented, true)

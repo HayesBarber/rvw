@@ -22,6 +22,17 @@ function parseReviewedDiff(file, parseDiff) {
   return patch
 }
 
+function prepareReviewedDiff(file, parseDiff) {
+  const parsedDiff = parseReviewedDiff(file, parseDiff)
+  const { oldFile, newFile } = file.content
+  if (!oldFile?.contents || !newFile || parsedDiff.hunks.length) return { ...file, parsedDiff }
+
+  // Pierre needs one context row to expand an otherwise empty rename.
+  const firstLine = oldFile.contents.split('\n', 1)[0]
+  const context = processFile(`--- old\n+++ new\n@@ -1 +1 @@\n ${firstLine}\n`, { oldFile, newFile, throwOnError: true })
+  return { ...file, parsedDiff, searchContextDiff: { ...context, type: parsedDiff.type, name: parsedDiff.name, prevName: parsedDiff.prevName } }
+}
+
 // Match navigation order, nearest first, without wrapping at either end.
 export function nearbyFilePaths(paths, selected) {
   const index = paths.indexOf(selected)
@@ -142,7 +153,7 @@ export function createReviewFileCache({
         }
         if (!valid()) return null
         const prepared = file.content.kind === 'diff'
-          ? { ...file, parsedDiff: parseReviewedDiff(file, parseDiff) }
+          ? prepareReviewedDiff(file, parseDiff)
           : file
         if (file.content.kind !== 'unavailable') {
           entries.set(key, prepared)
