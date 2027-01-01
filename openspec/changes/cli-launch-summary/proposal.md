@@ -2,7 +2,7 @@
 
 ## Why
 
-Agents receive an empty stdout stream after a successful launch. They need the repository and comparison to identify the review.
+A successful launch produces no stdout. A brief confirmation helps agents recognize that the user started a review and may send comments.
 
 ## What Changes
 
@@ -20,4 +20,4 @@ Agents receive an empty stdout stream after a successful launch. They need the r
 
 ## Impact
 
-The change affects the Zig CLI, tests, and README. Scripts that expect empty stdout on success will receive text.
+The change affects the Zig CLI and its tests. Scripts that expect empty stdout on success will receive text.
