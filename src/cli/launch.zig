@@ -369,3 +369,43 @@ test "compare URL launch uses the selected worktree and the typed range diff" {
         ));
     }
 }
+
+fn writeSummary(writer: *std.Io.Writer, directory: []const u8, source: Source, range: ?[]const u8) !void {
+    if (source == .interactive) {
+        return writer.print("rvw: Launched review source picker\nRepository: {s}\n", .{directory});
+    }
+    try writer.print("rvw: Launched review window\nRepository: {s}\n", .{directory});
+    const comparison = range orelse return writer.writeAll("Base:       HEAD\nTarget:     Worktree\n");
+    if (std.mem.cut(u8, comparison, "..")) |parts| {
+        const base, const right = parts;
+        const target = std.mem.trimStart(u8, right, ".");
+        if (base.len != 0 and target.len != 0) {
+            return writer.print("Base:       {s}\nTarget:     {s}\n", .{ base, target });
+        }
+    }
+    try writer.print("Range:      {s}\n", .{comparison});
+}
+
+test "launch summary uses the comparison sent to the app" {
+    const normalized = (try @import("range.zig").normalize(std.testing.allocator, "https://github.com/a/b/compare/main...feature%2Flogin")).?;
+    defer std.testing.allocator.free(normalized);
+    const header = "rvw: Launched review window\nRepository: /repo\n";
+    const refs = header ++ "Base:       main\nTarget:     feature/login\n";
+    const ids = header ++ "Base:       abc1234\nTarget:     def5678\n";
+    const cases = [_]struct { Source, ?[]const u8, []const u8 }{
+        .{ .worktree, null, header ++ "Base:       HEAD\nTarget:     Worktree\n" },
+        .{ .interactive, null, "rvw: Launched review source picker\nRepository: /repo\n" },
+        .{ .{ .range = normalized }, normalized, refs },
+        .{ .{ .range = "main..feature/login" }, "main..feature/login", refs },
+        .{ .last_commit, "abc1234..def5678", ids },
+        .{ .{ .pr = 42 }, "abc1234..def5678", ids },
+        .{ .{ .range = "..HEAD" }, "..HEAD", header ++ "Range:      ..HEAD\n" },
+        .{ .{ .range = "main.." }, "main..", header ++ "Range:      main..\n" },
+    };
+    for (cases) |case| {
+        var buffer: [256]u8 = undefined;
+        var writer = std.Io.Writer.fixed(&buffer);
+        try writeSummary(&writer, "/repo", case[0], case[1]);
+        try std.testing.expectEqualStrings(case[2], writer.buffered());
+    }
+}
