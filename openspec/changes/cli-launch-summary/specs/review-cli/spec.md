@@ -21,13 +21,14 @@ Target:     feature/login
 #### Scenario: Preserve refs
 
 - **WHEN** a user supplies a range or a GitHub compare URL
-- **THEN** Rvw SHALL display the two supplied refs after URL decoding where applicable
+- **THEN** Rvw SHALL display the two supplied refs in full after URL decoding where applicable, including full commit IDs
 - **AND** Rvw SHALL omit additional Git lookups for the summary
 
 #### Scenario: Launch a generated range
 
 - **WHEN** a pull request or last commit review launches
-- **THEN** Rvw SHALL show the base and target IDs from the generated range
+- **THEN** Rvw SHALL display the first seven characters of each generated commit ID
+- **AND** for a pull request, Rvw SHALL append ` for PR #NUMBER` to the first line with the decimal pull request number
 
 #### Scenario: Review local changes
 
