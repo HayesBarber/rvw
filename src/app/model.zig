@@ -1,3 +1,4 @@
+const compactRevision = @import("../util/revision.zig").compactRevision;
 const std = @import("std");
 const config = @import("../config/config.zig");
 const logging = @import("../log/interface.zig");
@@ -226,14 +227,6 @@ pub fn formatSourceLabels(allocator: std.mem.Allocator, source: DiffSource) !Sou
             }),
         },
     };
-}
-
-fn compactRevision(revision: []const u8) []const u8 {
-    if (revision.len < 40 or revision.len > 64) return revision;
-    for (revision) |character| {
-        if (!std.ascii.isHex(character) or std.ascii.isUpper(character)) return revision;
-    }
-    return revision[0..7];
 }
 
 test "source labels cover working tree, full revisions, and pull requests" {

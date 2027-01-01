@@ -1,3 +1,4 @@
+const summary = @import("launch_summary.zig");
 const std = @import("std");
 const zli = @import("zli");
 const config = @import("../config/config.zig");
@@ -37,14 +38,14 @@ pub fn openReview(ctx: zli.CommandContext, source: Source) !void {
     }
 
     const home = if (ctx.environ_map) |environ| environ.get("HOME") else null;
-    try run(ctx.io, ctx.allocator, home, .{
+    try run(ctx.io, ctx.allocator, home, ctx.writer, .{
         .directory = directory,
         .log_level = log_level,
         .source = source,
     });
 }
 
-fn run(io: std.Io, allocator: std.mem.Allocator, home: ?[]const u8, request: Request) !void {
+fn run(io: std.Io, allocator: std.mem.Allocator, home: ?[]const u8, writer: *std.Io.Writer, request: Request) !void {
     var configuration = config.load(allocator, io, .{ .home = home }) catch |err| {
         std.log.err("unable to load user configuration: {t}", .{err});
         return error.LaunchFailed;
@@ -77,7 +78,8 @@ fn run(io: std.Io, allocator: std.mem.Allocator, home: ?[]const u8, request: Req
         else => {},
     };
     const pr = if (request.source == .pr) request.source.pr else null;
-    launch(io, allocator, directory, range, pr, request.log_level, request.source == .interactive) catch |err| {
+    const result = launch(io, allocator, directory, range, pr, request.log_level, request.source == .interactive);
+    summary.reportLaunch(result, writer, directory, request.source, range) catch |err| {
         std.log.err("unable to launch rvw: {t}", .{err});
         return error.LaunchFailed;
     };
