@@ -37,14 +37,14 @@ pub fn openReview(ctx: zli.CommandContext, source: Source) !void {
     }
 
     const home = if (ctx.environ_map) |environ| environ.get("HOME") else null;
-    try run(ctx.io, ctx.allocator, home, .{
+    try run(ctx.io, ctx.allocator, home, ctx.writer, .{
         .directory = directory,
         .log_level = log_level,
         .source = source,
     });
 }
 
-fn run(io: std.Io, allocator: std.mem.Allocator, home: ?[]const u8, request: Request) !void {
+fn run(io: std.Io, allocator: std.mem.Allocator, home: ?[]const u8, writer: *std.Io.Writer, request: Request) !void {
     var configuration = config.load(allocator, io, .{ .home = home }) catch |err| {
         std.log.err("unable to load user configuration: {t}", .{err});
         return error.LaunchFailed;
@@ -77,10 +77,26 @@ fn run(io: std.Io, allocator: std.mem.Allocator, home: ?[]const u8, request: Req
         else => {},
     };
     const pr = if (request.source == .pr) request.source.pr else null;
-    launch(io, allocator, directory, range, pr, request.log_level, request.source == .interactive) catch |err| {
+    const result = launch(io, allocator, directory, range, pr, request.log_level, request.source == .interactive);
+    reportLaunch(result, writer, directory, request.source, range) catch |err| {
         std.log.err("unable to launch rvw: {t}", .{err});
         return error.LaunchFailed;
     };
+}
+
+fn reportLaunch(result: anyerror!void, writer: *std.Io.Writer, directory: []const u8, source: Source, range: ?[]const u8) !void {
+    try result;
+    // macOS accepted the request. A retry could open a second window.
+    printSummary(writer, directory, source, range) catch {
+        // Discard pending bytes so the root command does not retry the failed write.
+        writer.end = 0;
+        std.log.warn("unable to write launch summary", .{});
+    };
+}
+
+fn printSummary(writer: *std.Io.Writer, directory: []const u8, source: Source, range: ?[]const u8) !void {
+    try writeSummary(writer, directory, source, range);
+    try writer.flush();
 }
 
 fn launch(
@@ -408,4 +424,26 @@ test "launch summary uses the comparison sent to the app" {
         try writeSummary(&writer, "/repo", case[0], case[1]);
         try std.testing.expectEqualStrings(case[2], writer.buffered());
     }
+}
+
+test "launch result controls success even if stdout fails" {
+    var buffer: [8]u8 = undefined;
+    var writer = std.Io.Writer.fixed(&buffer);
+    try std.testing.expectError(error.LaunchFailed, reportLaunch(error.LaunchFailed, &writer, "/repo", .worktree, null));
+    try std.testing.expectEqual(0, writer.buffered().len);
+    try reportLaunch({}, &writer, "/repo", .worktree, null);
+    try std.testing.expectEqual(0, writer.buffered().len);
+}
+
+test "redirect launch output to a file" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const io = std.testing.io;
+    const file = try tmp.dir.createFile(io, "summary", .{});
+    defer file.close(io);
+    var buffer: [256]u8 = undefined;
+    var output = std.Io.File.Writer.init(file, io, &buffer);
+    try reportLaunch({}, &output.interface, "/repo", .interactive, null);
+    const contents = try tmp.dir.readFile(io, "summary", &buffer);
+    try std.testing.expectEqualStrings("rvw: Launched review source picker\nRepository: /repo\n", contents);
 }
